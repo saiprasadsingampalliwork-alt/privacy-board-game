@@ -1,0 +1,92 @@
+import type { Seat, ViewEvent, ViewState } from '../engine';
+
+/**
+ * Messages between client and server. Nothing here can carry raw game state:
+ * the server only ever sends a recipient's own filtered view and filtered events.
+ */
+
+export interface LogLine {
+  id: number;
+  text: string;
+}
+
+/** What a client may ask for. The server decides dice values and the auto-move coin. */
+export type ClientIntent =
+  | { type: 'ROLL' }
+  | { type: 'MOVE'; coin: number }
+  | { type: 'ACTIVATE_PRIVACY' }
+  | { type: 'CANCEL_PRIVACY' }
+  /** Play the single waiting move (only valid when the server said one is pending). */
+  | { type: 'AUTO_MOVE' };
+
+export type RoomPhase = 'lobby' | 'playing' | 'over';
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  /** Null until the game starts. */
+  seat: Seat | null;
+  connected: boolean;
+  isHost: boolean;
+  you: boolean;
+}
+
+export interface RoomInfo {
+  code: string;
+  phase: RoomPhase;
+  players: PlayerInfo[];
+  youId: string;
+}
+
+export interface GameFrameMsg {
+  /** Increases with every accepted action; clients ignore anything not newer. */
+  seq: number;
+  view: ViewState;
+  events: ViewEvent[];
+  /** Public log lines produced by this action (the same for every recipient). */
+  lines: LogLine[];
+  /** True only for the current player when exactly one distinct move is waiting. */
+  autoMove: boolean;
+}
+
+export interface GameSnapshotMsg {
+  seq: number;
+  view: ViewState;
+  /** Recent public log. */
+  log: LogLine[];
+  autoMove: boolean;
+}
+
+export type ErrorCode =
+  | 'bad_request'
+  | 'not_found'
+  | 'room_full'
+  | 'already_started'
+  | 'rate_limited'
+  | 'not_host'
+  | 'not_enough_players'
+  | 'players_offline'
+  | 'not_in_room'
+  | 'not_your_turn'
+  | 'illegal'
+  | 'wrong_phase';
+
+export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: ErrorCode; message: string; retryAfterMs?: number };
+
+export type JoinAck = Ack<{ code: string; token: string; playerId: string }>;
+
+export interface ClientToServer {
+  'room:create': (req: { name: string }, ack: (r: JoinAck) => void) => void;
+  /** With a token this re-binds a returning player to their seat. */
+  'room:join': (req: { code: string; name: string; token?: string }, ack: (r: JoinAck) => void) => void;
+  'room:start': (ack: (r: Ack) => void) => void;
+  'room:leave': (ack: (r: Ack) => void) => void;
+  'game:action': (intent: ClientIntent, ack: (r: Ack) => void) => void;
+  'game:resync': () => void;
+}
+
+export interface ServerToClient {
+  'room:update': (info: RoomInfo) => void;
+  'game:frame': (msg: GameFrameMsg) => void;
+  'game:snapshot': (msg: GameSnapshotMsg) => void;
+}

@@ -3,7 +3,7 @@ import type { Seat } from '../engine';
 /** Board is a 15×15 grid; coordinates are in cell units. */
 export type Pt = readonly [number, number];
 
-export const SEAT_NAMES = ['Red', 'Green', 'Yellow', 'Blue'] as const;
+export { SEAT_NAMES } from '../shared/describe';
 export const SEAT_COLORS = ['#e5484d', '#30a46c', '#f5b301', '#3e63dd'] as const;
 
 /** The 52 shared track cells (col,row), clockwise, index 0 = seat 0's start square. */

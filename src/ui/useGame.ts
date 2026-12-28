@@ -13,7 +13,7 @@ import {
   visibleStateFor,
 } from '../engine';
 import { type DevPatch, type DevSnapshot, applyDevPatch, devSnapshot } from './devState';
-import { describeEvent } from './format';
+import { describeEvent } from '../shared/describe';
 
 /**
  * The ONLY module in the UI that holds raw GameState.
