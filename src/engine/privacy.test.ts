@@ -260,3 +260,17 @@ describe('information leaks', () => {
     expect(seen.some((e) => e.type === 'moved')).toBe(false);
   });
 });
+
+describe('view flags', () => {
+  it('canActivate / canCancel mirror the engine guards', () => {
+    const s = make({ players: 2, coins: { 0: [5] }, tokens: [0] });
+    expect(visibleStateFor(s, null).canActivate).toBe(true);
+    expect(visibleStateFor(s, null).canCancel).toBe(false);
+    const h = play(s, activate).state;
+    expect(visibleStateFor(h, null).canActivate).toBe(false);
+    expect(visibleStateFor(h, null).canCancel).toBe(true);
+    const other = play(h, roll(1), move(0)).state; // seat 2's turn, seat 0 still hidden
+    expect(visibleStateFor(other, null).canCancel).toBe(false);
+    expect(visibleStateFor(other, null).privacy).not.toBeNull();
+  });
+});

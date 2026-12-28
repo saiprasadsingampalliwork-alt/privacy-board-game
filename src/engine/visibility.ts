@@ -1,4 +1,4 @@
-import { currentPlayer, isHidden, legalMoves } from './game';
+import { canActivatePrivacy, canCancelPrivacy, currentPlayer, isHidden, legalMoves } from './game';
 import type { GameEvent, GameState, PrivacyState, Phase, Seat, ViewEvent } from './types';
 
 export interface ViewPlayer {
@@ -19,6 +19,10 @@ export interface ViewState {
   winner: Seat | null;
   /** Movable coins; only filled for the current player's own view (never for observers). */
   legalMoves: number[];
+  /** The current player may activate privacy right now. */
+  canActivate: boolean;
+  /** The current player is the hidden player and may cancel right now. */
+  canCancel: boolean;
 }
 
 /**
@@ -44,6 +48,8 @@ export function visibleStateFor(state: GameState, viewer: Seat | null): ViewStat
     privacy: state.privacy ? { ...state.privacy } : null,
     winner: state.winner,
     legalMoves: viewer !== null && viewer === cur ? legalMoves(state) : [],
+    canActivate: canActivatePrivacy(state),
+    canCancel: canCancelPrivacy(state),
   };
 }
 

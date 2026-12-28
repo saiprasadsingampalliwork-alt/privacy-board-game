@@ -1,0 +1,37 @@
+import type { ViewEvent } from '../engine';
+import { SEAT_NAMES } from './geometry';
+
+/** Text for the public log. Returns null for events not worth logging. */
+export function describeEvent(e: ViewEvent): string | null {
+  const n = (s: number) => SEAT_NAMES[s]!;
+  switch (e.type) {
+    case 'rolled':
+      return `${n(e.seat)} rolled a ${e.value}`;
+    case 'sixVoided':
+      return `${n(e.seat)} rolled a third six: turn lost`;
+    case 'noMoves':
+      return `${n(e.seat)} has no legal move`;
+    case 'hiddenMove':
+      return `${n(e.seat)} made a hidden move`;
+    case 'moved':
+      return `${n(e.seat)} moved coin ${e.coin + 1}`;
+    case 'killed':
+      return `${n(e.seat)} killed a ${n(e.victim)} coin`;
+    case 'tokenEarned':
+      return `${n(e.seat)} earned a privacy token`;
+    case 'finished':
+      return `${n(e.seat)} got a coin home`;
+    case 'privacyActivated':
+      return `${n(e.seat)} went private`;
+    case 'privacyEnded':
+      return `${n(e.seat)}'s privacy ended (${e.reason === 'noCoins' ? 'no coins on track' : e.reason})`;
+    case 'privacyExposed':
+      return `${n(e.seat)} is exposed until their next turn`;
+    case 'privacyRehidden':
+      return `${n(e.seat)} is hidden again`;
+    case 'won':
+      return `${n(e.seat)} wins!`;
+    default:
+      return null;
+  }
+}
