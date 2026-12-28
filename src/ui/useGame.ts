@@ -37,7 +37,7 @@ export interface Frame {
   lines: LogLine[];
 }
 
-interface Store {
+export interface Store {
   state: GameState;
   frames: Frame[];
   nextLine: number;
@@ -78,12 +78,12 @@ function makeFrame(id: number, state: GameState, events: ViewEvent[], lines: Log
   return { id, plain: makeView(state, false), peek: makeView(state, true), events, lines };
 }
 
-function init(players: number): Store {
+export function init(players: number): Store {
   const state = createGame(players);
   return { state, frames: [makeFrame(0, state, [], [])], nextLine: 1, devRolls: [] };
 }
 
-function storeReducer(store: Store, a: StoreAction): Store {
+export function storeReducer(store: Store, a: StoreAction): Store {
   if (import.meta.env.DEV && a.kind === 'devRolls') return { ...store, devRolls: a.rolls };
   if (import.meta.env.DEV && a.kind === 'dev') {
     const d = applyDevPatch(store.state, a.patch);

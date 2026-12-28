@@ -35,14 +35,15 @@ interface SpriteProps {
   seat: Seat;
   target: Pt;
   movable: boolean;
-  peekRing: boolean;
+  /** This coin belongs to the hidden player and is being shown to them: faded and marked. */
+  revealedHidden: boolean;
   reduced: boolean;
   registry: Map<string, SpriteMotion>;
   onMove: () => void;
 }
 
 /** A coin. Mount/unmount fades it (this is the privacy fade); position changes glide. */
-function Sprite({ id, seat, target, movable, peekRing, reduced, registry, onMove }: SpriteProps) {
+function Sprite({ id, seat, target, movable, revealedHidden, reduced, registry, onMove }: SpriteProps) {
   const x = useMotionValue(target[0]);
   const y = useMotionValue(target[1]);
   const lift = useMotionValue(0);
@@ -74,12 +75,12 @@ function Sprite({ id, seat, target, movable, peekRing, reduced, registry, onMove
       <motion.g
         style={{ y: lift, transformBox: 'fill-box', transformOrigin: 'center' }}
         initial={{ opacity: 0, scale: 0.5 }}
-        animate={{ opacity: 1, scale: 1 }}
+        animate={{ opacity: revealedHidden ? 0.72 : 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.5 }}
         transition={{ duration: reduced ? 0.01 : 0.45, ease: 'easeOut' }}
       >
         <ellipse cx="0.02" cy="0.2" rx="0.3" ry="0.16" fill="#0004" />
-        {peekRing && <circle r="0.47" fill="none" stroke="#fff" strokeWidth="0.06" strokeDasharray="0.12 0.1" />}
+        {revealedHidden && <circle r="0.47" fill="none" stroke="#fff" strokeWidth="0.06" strokeDasharray="0.12 0.1" />}
         {movable && <circle r="0.5" className="ring" fill="none" stroke={color} strokeWidth="0.08" />}
         <circle r="0.34" fill={color} stroke="#fff" strokeWidth="0.07" />
         <circle r="0.2" fill="none" stroke="#fff" strokeOpacity="0.45" strokeWidth="0.04" />
@@ -284,7 +285,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
               seat={d.seat}
               target={place(d)}
               movable={d.seat === cur.seat && movable.has(d.coin)}
-              peekRing={peeking && d.seat === hiddenSeat && d.progress >= 0 && d.progress < 56}
+              revealedHidden={peeking && d.seat === hiddenSeat && d.progress >= 0 && d.progress < 56}
               reduced={reduced}
               registry={registry}
               onMove={() => onMove(d.coin)}

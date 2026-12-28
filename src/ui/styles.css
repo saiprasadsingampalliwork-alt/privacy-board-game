@@ -56,3 +56,4 @@ button { font: inherit; }
 .confetti span { position: absolute; top: 0; width: 8px; height: 12px; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce) { .ring, .score li.beat .name { animation: none; } }
 
+.setting { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #aab2c8; cursor: pointer; }

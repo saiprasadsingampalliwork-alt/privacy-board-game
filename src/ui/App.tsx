@@ -6,6 +6,7 @@ import { Dice } from './Dice';
 import { SEAT_COLORS, SEAT_NAMES } from './geometry';
 import { type BoardApi, useDirector } from './useDirector';
 import { useGame } from './useGame';
+import { screenReveals } from './reveal';
 import { usePeek } from './usePeek';
 
 // DEV ONLY: replaced by `null` in production builds, so the panel is never bundled.
@@ -13,15 +14,44 @@ const DevPanel = import.meta.env.DEV ? lazy(() => import('./DevPanel')) : null;
 
 export function App() {
   const [players, setPlayers] = useState<number | null>(null);
+  const [autoReveal, setAutoReveal] = useAutoReveal();
   return (
     <MotionConfig reducedMotion="user">
       {players === null ? (
         <Setup onStart={setPlayers} />
       ) : (
-        <Game key={players} players={players} onExit={() => setPlayers(null)} />
+        <Game
+          key={players}
+          players={players}
+          autoReveal={autoReveal}
+          setAutoReveal={setAutoReveal}
+          onExit={() => setPlayers(null)}
+        />
       )}
     </MotionConfig>
   );
+}
+
+/** "Auto-reveal on own turn" setting: on by default, remembered between visits. */
+function useAutoReveal(): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(() => {
+    try {
+      return localStorage.getItem('ludo.autoReveal') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  return [
+    v,
+    (next) => {
+      setV(next);
+      try {
+        localStorage.setItem('ludo.autoReveal', next ? 'on' : 'off');
+      } catch {
+        /* storage unavailable: setting just won't persist */
+      }
+    },
+  ];
 }
 
 function Setup({ onStart }: { onStart: (n: number) => void }) {
@@ -43,7 +73,17 @@ function Setup({ onStart }: { onStart: (n: number) => void }) {
   );
 }
 
-function Game({ players, onExit }: { players: number; onExit: () => void }) {
+function Game({
+  players,
+  autoReveal,
+  setAutoReveal,
+  onExit,
+}: {
+  players: number;
+  autoReveal: boolean;
+  setAutoReveal: (v: boolean) => void;
+  onExit: () => void;
+}) {
   const reduced = useReducedMotion() ?? false;
   const peekRef = useRef(false);
   const apiRef = useRef<BoardApi | null>(null);
@@ -54,11 +94,19 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
   // The screen shows the frame the director has committed, never the newest state.
   const frame = g.frames.find((f) => f.id === dir.shownId) ?? g.frames[0]!;
   const hidden = frame.plain.privacy && !frame.plain.privacy.exposed ? frame.plain.privacy.seat : null;
-  const peekKey = `${frame.plain.current}|${frame.plain.privacy?.seat ?? '-'}|${frame.plain.privacy?.exposed ?? '-'}`;
-  const peek = usePeek(hidden !== null, peekKey);
-  peekRef.current = peek.peeking;
+  const peekKey = `${frame.plain.current}|${frame.plain.privacy?.seat ?? '-'}|${frame.plain.privacy?.exposed ?? '-'}|${autoReveal}`;
+  // Manual peeking only exists when auto-reveal is off.
+  const peek = usePeek(hidden !== null && !autoReveal, peekKey);
+  const revealed = screenReveals({
+    autoReveal,
+    manualPeek: peek.peeking,
+    hiddenSeat: hidden,
+    currentSeat: frame.plain.players[frame.plain.current]!.seat,
+  });
+  // The same flag picks both the board and the viewer the animation events are filtered for.
+  peekRef.current = revealed;
 
-  const view = peek.peeking ? frame.peek : frame.plain;
+  const view = revealed ? frame.peek : frame.plain;
   const locked = dir.busy;
   const cur = view.players[view.current]!;
   const over = view.phase === 'over';
@@ -68,11 +116,13 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
   return (
     <main className="game">
       <section className="boardWrap">
-        <Board view={view} peeking={peek.peeking} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && g.move(c)} />
+        <Board view={view} peeking={revealed} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && g.move(c)} />
         <AnimatePresence>
-          {hidden !== null && !peek.peeking && (
+          {hidden !== null && (autoReveal || !revealed) && (
             <motion.div className="veilNote" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              {SEAT_NAMES[hidden]}'s coins are hidden
+              {autoReveal && revealed
+                ? `Your coins are hidden from the others`
+                : `${SEAT_NAMES[hidden]}'s coins are hidden`}
             </motion.div>
           )}
         </AnimatePresence>
@@ -91,7 +141,9 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
                 {view.legalMoves.length > 0
                   ? 'Click a highlighted coin to move it.'
                   : myHiddenTurn
-                    ? 'Peek (hold Space), then click the coin you want to move.'
+                    ? autoReveal
+                      ? 'No coin can move with this roll.'
+                      : 'Peek (hold Space), then click the coin you want to move.'
                     : ''}
               </p>
             )}
@@ -113,7 +165,7 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
                   <button className="btn danger" disabled={!view.canCancel || locked} onClick={() => !locked && g.cancel()}>
                     Cancel privacy
                   </button>
-                  {hidden !== null && (
+                  {hidden !== null && !autoReveal && (
                     <button
                       className={peek.toggled ? 'btn peek on' : 'btn peek'}
                       aria-pressed={peek.peeking}
@@ -123,8 +175,11 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
                     </button>
                   )}
                 </div>
-                {hidden !== null && (
+                {hidden !== null && !autoReveal && (
                   <p className="hint small">Hold Space, hold the button (touch) or click it (mouse) to peek.</p>
+                )}
+                {hidden !== null && autoReveal && (
+                  <p className="hint small">Auto-reveal: you see your coins on your own turn only.</p>
                 )}
               </div>
             )}
@@ -146,6 +201,10 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
             <li key={l.id}>{l.text}</li>
           ))}
         </ol>
+        <label className="setting">
+          <input type="checkbox" checked={autoReveal} onChange={(e) => setAutoReveal(e.target.checked)} />
+          Auto-reveal on own turn
+        </label>
         <button className="btn ghost" onClick={onExit}>
           New game
         </button>
