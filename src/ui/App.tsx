@@ -1,23 +1,35 @@
-import { useState } from 'react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
+import { useRef, useState } from 'react';
 import type { ViewState } from '../engine';
 import { Board } from './Board';
+import { Dice } from './Dice';
 import { SEAT_COLORS, SEAT_NAMES } from './geometry';
+import { type BoardApi, useDirector } from './useDirector';
 import { useGame } from './useGame';
 import { usePeek } from './usePeek';
 
 export function App() {
   const [players, setPlayers] = useState<number | null>(null);
-  if (players === null) return <Setup onStart={setPlayers} />;
-  return <Game key={players} players={players} onExit={() => setPlayers(null)} />;
+  return (
+    <MotionConfig reducedMotion="user">
+      {players === null ? (
+        <Setup onStart={setPlayers} />
+      ) : (
+        <Game key={players} players={players} onExit={() => setPlayers(null)} />
+      )}
+    </MotionConfig>
+  );
 }
 
 function Setup({ onStart }: { onStart: (n: number) => void }) {
   return (
     <main className="setup">
-      <h1>Ludo</h1>
+      <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+        Ludo
+      </motion.h1>
       <p className="tag">with privacy mode</p>
       <p>How many players?</p>
-      <div className="row">
+      <div className="row center">
         {[2, 3, 4].map((n) => (
           <button key={n} className="btn primary" onClick={() => onStart(n)}>
             {n} players
@@ -28,50 +40,50 @@ function Setup({ onStart }: { onStart: (n: number) => void }) {
   );
 }
 
-function lastRoll(log: { text: string }[]): string | null {
-  for (let i = log.length - 1; i >= 0; i--) {
-    const m = /^(\w+) rolled a (\d)$/.exec(log[i]!.text);
-    if (m) return m[2]!;
-  }
-  return null;
-}
-
 function Game({ players, onExit }: { players: number; onExit: () => void }) {
-  // Peek needs to know whether anyone is hidden, which comes from the public view.
-  const [peekKey, setPeekKey] = useState('');
-  const [peekEnabled, setPeekEnabled] = useState(false);
-  const peek = usePeek(peekEnabled, peekKey);
-  const g = useGame(players, peek.peeking);
-  const { view } = g;
+  const reduced = useReducedMotion() ?? false;
+  const peekRef = useRef(false);
+  const apiRef = useRef<BoardApi | null>(null);
 
-  // Keep the peek hook in sync with public facts only.
-  const enabled = g.hiddenSeat !== null;
-  const key = `${view.current}|${view.privacy?.seat ?? '-'}|${view.privacy?.exposed ?? '-'}`;
-  if (enabled !== peekEnabled) setPeekEnabled(enabled);
-  if (key !== peekKey) setPeekKey(key);
+  const g = useGame(players, peekRef);
+  const dir = useDirector(g.frames, reduced, apiRef);
 
+  // The screen shows the frame the director has committed, never the newest state.
+  const frame = g.frames.find((f) => f.id === dir.shownId) ?? g.frames[0]!;
+  const hidden = frame.plain.privacy && !frame.plain.privacy.exposed ? frame.plain.privacy.seat : null;
+  const peekKey = `${frame.plain.current}|${frame.plain.privacy?.seat ?? '-'}|${frame.plain.privacy?.exposed ?? '-'}`;
+  const peek = usePeek(hidden !== null, peekKey);
+  peekRef.current = peek.peeking;
+
+  const view = peek.peeking ? frame.peek : frame.plain;
+  const locked = dir.busy;
   const cur = view.players[view.current]!;
   const over = view.phase === 'over';
-  const roll = lastRoll(g.log);
-  const hidden = g.hiddenSeat;
   const myHiddenTurn = hidden !== null && hidden === cur.seat;
+  const lines = g.frames.filter((f) => f.id <= dir.shownId).flatMap((f) => f.lines);
 
   return (
     <main className="game">
       <section className="boardWrap">
-        <Board view={view} peeking={peek.peeking} onMove={g.move} />
-        {hidden !== null && !peek.peeking && <div className="veilNote">{SEAT_NAMES[hidden]}'s coins are hidden</div>}
+        <Board view={view} peeking={peek.peeking} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && g.move(c)} />
+        <AnimatePresence>
+          {hidden !== null && !peek.peeking && (
+            <motion.div className="veilNote" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              {SEAT_NAMES[hidden]}'s coins are hidden
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       <aside className="panel">
-        <TurnCard view={view} roll={roll} />
+        <TurnCard view={view} dice={dir.dice} reduced={reduced} notice={dir.notice} />
 
         {!over && (
           <div className="controls">
-            <button className="btn primary big" disabled={view.phase !== 'awaitRoll'} onClick={g.roll}>
+            <button className="btn primary big" disabled={view.phase !== 'awaitRoll' || locked} onClick={() => !locked && g.roll()}>
               Roll dice
             </button>
-            {view.phase === 'awaitMove' && (
+            {view.phase === 'awaitMove' && !locked && (
               <p className="hint">
                 {view.legalMoves.length > 0
                   ? 'Click a highlighted coin to move it.'
@@ -81,8 +93,8 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
               </p>
             )}
 
-            {cur.hasToken && hidden === null && (
-              <button className="btn" disabled={!view.canActivate} onClick={g.activate}>
+            {cur.hasToken && hidden === null && !view.privacy && (
+              <button className="btn" disabled={!view.canActivate || locked} onClick={() => !locked && g.activate()}>
                 Go private (use token)
               </button>
             )}
@@ -91,11 +103,11 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
               <div className="privacyBox">
                 <div>
                   <strong>{SEAT_NAMES[view.privacy.seat]}</strong>{' '}
-                  {view.privacy.exposed ? 'is exposed until their next turn' : 'is hidden'} ·{' '}
-                  {view.privacy.turnsLeft} turn{view.privacy.turnsLeft === 1 ? '' : 's'} left
+                  {view.privacy.exposed ? 'is exposed until their next turn' : 'is hidden'} · {view.privacy.turnsLeft} turn
+                  {view.privacy.turnsLeft === 1 ? '' : 's'} left
                 </div>
                 <div className="row">
-                  <button className="btn danger" disabled={!view.canCancel} onClick={g.cancel}>
+                  <button className="btn danger" disabled={!view.canCancel || locked} onClick={() => !locked && g.cancel()}>
                     Cancel privacy
                   </button>
                   {hidden !== null && (
@@ -108,21 +120,26 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
                     </button>
                   )}
                 </div>
-                {hidden !== null && <p className="hint small">Hold Space, hold the button (touch) or click it (mouse) to peek.</p>}
+                {hidden !== null && (
+                  <p className="hint small">Hold Space, hold the button (touch) or click it (mouse) to peek.</p>
+                )}
               </div>
             )}
           </div>
         )}
 
-        {over && (
-          <div className="winner">
-            <h2 style={{ color: SEAT_COLORS[view.winner!] }}>{SEAT_NAMES[view.winner!]} wins!</h2>
-          </div>
-        )}
+        <AnimatePresence>
+          {over && (
+            <motion.div className="winner" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
+              <h2 style={{ color: SEAT_COLORS[view.winner!] }}>{SEAT_NAMES[view.winner!]} wins!</h2>
+              {!reduced && <Confetti color={SEAT_COLORS[view.winner!]} />}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        <Scoreboard view={view} />
+        <Scoreboard view={view} tokenPulse={dir.tokenPulse} notice={dir.notice} />
         <ol className="log">
-          {[...g.log].reverse().slice(0, 12).map((l) => (
+          {[...lines].reverse().slice(0, 12).map((l) => (
             <li key={l.id}>{l.text}</li>
           ))}
         </ol>
@@ -134,37 +151,101 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
   );
 }
 
-function TurnCard({ view, roll }: { view: ViewState; roll: string | null }) {
-  const cur = view.players[view.current]!;
+function Confetti({ color }: { color: string }) {
   return (
-    <div className="turn" style={{ borderColor: SEAT_COLORS[cur.seat] }}>
-      <div className="dot" style={{ background: SEAT_COLORS[cur.seat] }} />
-      <div>
-        <div className="who">{SEAT_NAMES[cur.seat]}'s turn</div>
-        <div className="sub">{view.phase === 'awaitMove' ? `Rolled ${view.roll}` : 'Roll the dice'}</div>
-      </div>
-      <div className="die" aria-label="last roll">
-        {roll ?? '–'}
-      </div>
+    <div className="confetti" aria-hidden>
+      {Array.from({ length: 28 }, (_, i) => (
+        <motion.span
+          key={i}
+          style={{ left: `${(i * 37) % 100}%`, background: i % 3 ? color : '#fff' }}
+          initial={{ y: -20, opacity: 1, rotate: 0 }}
+          animate={{ y: 220, opacity: 0, rotate: 360 + i * 20 }}
+          transition={{ duration: 1.6 + (i % 5) * 0.2, delay: (i % 7) * 0.08, ease: 'easeIn' }}
+        />
+      ))}
     </div>
   );
 }
 
-function Scoreboard({ view }: { view: ViewState }) {
+function TurnCard({
+  view,
+  dice,
+  reduced,
+  notice,
+}: {
+  view: ViewState;
+  dice: { value: number | null; rolling: boolean };
+  reduced: boolean;
+  notice: { id: number; text: string; seat?: number } | null;
+}) {
+  const cur = view.players[view.current]!;
+  return (
+    <motion.div className="turn" animate={{ borderColor: SEAT_COLORS[cur.seat] }} transition={{ duration: 0.3 }}>
+      <div className="dot" style={{ background: SEAT_COLORS[cur.seat] }} />
+      <div className="turnText">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={cur.seat}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 10 }}
+            transition={{ duration: 0.18 }}
+          >
+            <div className="who">{SEAT_NAMES[cur.seat]}'s turn</div>
+            <div className="sub">
+              {notice
+                ? notice.seat !== undefined
+                  ? `${SEAT_NAMES[notice.seat]} ${notice.text}`
+                  : notice.text
+                : view.phase === 'awaitMove'
+                  ? `Rolled ${view.roll}`
+                  : 'Roll the dice'}
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      <Dice dice={dice} reduced={reduced} />
+    </motion.div>
+  );
+}
+
+function Scoreboard({
+  view,
+  tokenPulse,
+  notice,
+}: {
+  view: ViewState;
+  tokenPulse: { seat: number; n: number } | null;
+  notice: { seat?: number } | null;
+}) {
   return (
     <ul className="score">
       {view.players.map((p) => {
         const base = p.coins.filter((c) => c === -1).length;
         const home = p.coins.filter((c) => c === 56).length;
         const hid = p.coins.filter((c) => c === 'hidden').length;
+        const beating = notice?.seat === p.seat;
         return (
-          <li key={p.seat}>
+          <li key={p.seat} className={beating ? 'beat' : ''}>
             <span className="dot" style={{ background: SEAT_COLORS[p.seat] }} />
             <span className="name">{SEAT_NAMES[p.seat]}</span>
             <span>base {base}</span>
             <span>home {home}</span>
             {hid > 0 && <span className="pill">{hid} hidden</span>}
-            {p.hasToken && <span className="pill token">token</span>}
+            <AnimatePresence>
+              {p.hasToken && (
+                <motion.span
+                  key={tokenPulse?.seat === p.seat ? tokenPulse.n : 'token'}
+                  className="pill token"
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  exit={{ scale: 0, opacity: 0 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 16 }}
+                >
+                  token
+                </motion.span>
+              )}
+            </AnimatePresence>
           </li>
         );
       })}

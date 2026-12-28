@@ -1,10 +1,11 @@
-import { useCallback, useReducer } from 'react';
+import { type MutableRefObject, useCallback, useReducer } from 'react';
 import {
   type Action,
   createGame,
   type GameState,
   reduce,
   rollDie,
+  type Seat,
   type ViewEvent,
   type ViewState,
   visibleEventsFor,
@@ -14,7 +15,7 @@ import { describeEvent } from './format';
 
 /**
  * The ONLY module in the UI that holds raw GameState.
- * Everything else renders from the ViewState / ViewEvent values it returns.
+ * Everything else renders from the frames (ViewState / ViewEvent values) it returns.
  */
 
 export interface LogLine {
@@ -22,61 +23,86 @@ export interface LogLine {
   text: string;
 }
 
-interface Store {
-  state: GameState;
-  log: LogLine[];
-  nextId: number;
-  /** Public (viewer-less) events of the last accepted action. */
-  lastEvents: ViewEvent[];
+/** One accepted action, as the UI is allowed to see it. */
+export interface Frame {
+  id: number;
+  /** Board as everyone sees it. */
+  plain: ViewState;
+  /** Board as seen while the hidden player peeks (same as `plain` if nobody is hidden). */
+  peek: ViewState;
+  /** Events filtered for whoever was looking at the screen when the action happened. */
+  events: ViewEvent[];
+  /** Public log lines (never peek-dependent). */
+  lines: LogLine[];
 }
 
-type StoreAction = { kind: 'act'; action: Action } | { kind: 'reset'; players: number };
+interface Store {
+  state: GameState;
+  frames: Frame[];
+  nextLine: number;
+}
+
+type StoreAction = { kind: 'act'; action: Action; peeking: boolean };
+
+/** Seat that is currently hidden from the table, from public information only. */
+export function hiddenSeatOf(state: GameState): Seat | null {
+  const p = visibleStateFor(state, null).privacy;
+  return p && !p.exposed ? p.seat : null;
+}
+
+/**
+ * The board for the screen. `peeking` shows the hidden player's own coins.
+ * Move highlights follow the current player, so an opponent peeking never removes them;
+ * a hidden current player only gets highlights while peeking.
+ */
+export function makeView(state: GameState, peeking: boolean): ViewState {
+  const hidden = hiddenSeatOf(state);
+  const v = visibleStateFor(state, peeking ? hidden : null);
+  const cur = v.players[v.current]!.seat;
+  const showMoves = hidden === null || hidden !== cur || peeking;
+  return { ...v, legalMoves: showMoves ? visibleStateFor(state, cur).legalMoves : [] };
+}
+
+/** Whose eyes the animation events are filtered for at the moment of an action. */
+export function eventViewer(state: GameState, peeking: boolean): Seat | null {
+  return peeking ? hiddenSeatOf(state) : null;
+}
+
+function makeFrame(id: number, state: GameState, events: ViewEvent[], lines: LogLine[]): Frame {
+  return { id, plain: makeView(state, false), peek: makeView(state, true), events, lines };
+}
 
 function init(players: number): Store {
-  return { state: createGame(players), log: [], nextId: 1, lastEvents: [] };
+  const state = createGame(players);
+  return { state, frames: [makeFrame(0, state, [], [])], nextLine: 1 };
 }
 
 function storeReducer(store: Store, a: StoreAction): Store {
-  if (a.kind === 'reset') return init(a.players);
   const r = reduce(store.state, a.action);
   if (!r.ok) return store;
-  const events = visibleEventsFor(r.events, null); // the shared log is always the public view
-  let id = store.nextId;
-  const added: LogLine[] = [];
-  for (const e of events) {
+  const animEvents = visibleEventsFor(r.events, eventViewer(store.state, a.peeking));
+  const lines: LogLine[] = [];
+  let n = store.nextLine;
+  for (const e of visibleEventsFor(r.events, null)) {
     const text = describeEvent(e);
-    if (text) added.push({ id: id++, text });
+    if (text) lines.push({ id: n++, text });
   }
-  return {
-    state: r.state,
-    log: [...store.log, ...added].slice(-60),
-    nextId: id,
-    lastEvents: events,
-  };
+  const last = store.frames[store.frames.length - 1]!;
+  const frame = makeFrame(last.id + 1, r.state, animEvents, lines);
+  return { state: r.state, frames: [...store.frames, frame].slice(-60), nextLine: n };
 }
 
-export function useGame(initialPlayers: number, peeking: boolean) {
-  const [store, dispatch] = useReducer(storeReducer, initialPlayers, init);
-
-  // Who is allowed to see what: derived only from public information.
-  const publicView = visibleStateFor(store.state, null);
-  const hiddenSeat =
-    publicView.privacy && !publicView.privacy.exposed ? publicView.privacy.seat : null;
-  const currentSeat = publicView.players[publicView.current]!.seat;
-  // A hidden player sees their own coins (and gets move highlights) only while peeking.
-  // Anyone else gets highlights as the current player; masking still applies to a hidden player.
-  const viewer =
-    hiddenSeat === null ? currentSeat
-    : peeking ? hiddenSeat
-    : hiddenSeat === currentSeat ? null
-    : currentSeat;
-  const view: ViewState = visibleStateFor(store.state, viewer);
-
-  const roll = useCallback(() => dispatch({ kind: 'act', action: { type: 'ROLL', value: rollDie(Math.random) } }), []);
-  const move = useCallback((coin: number) => dispatch({ kind: 'act', action: { type: 'MOVE', coin } }), []);
-  const activate = useCallback(() => dispatch({ kind: 'act', action: { type: 'ACTIVATE_PRIVACY' } }), []);
-  const cancel = useCallback(() => dispatch({ kind: 'act', action: { type: 'CANCEL_PRIVACY' } }), []);
-  const reset = useCallback((players: number) => dispatch({ kind: 'reset', players }), []);
-
-  return { view, hiddenSeat, log: store.log, lastEvents: store.lastEvents, roll, move, activate, cancel, reset };
+export function useGame(players: number, peekRef: MutableRefObject<boolean>) {
+  const [store, dispatch] = useReducer(storeReducer, players, init);
+  const act = useCallback(
+    (action: Action) => dispatch({ kind: 'act', action, peeking: peekRef.current }),
+    [peekRef],
+  );
+  return {
+    frames: store.frames,
+    roll: useCallback(() => act({ type: 'ROLL', value: rollDie(Math.random) }), [act]),
+    move: useCallback((coin: number) => act({ type: 'MOVE', coin }), [act]),
+    activate: useCallback(() => act({ type: 'ACTIVATE_PRIVACY' }), [act]),
+    cancel: useCallback(() => act({ type: 'CANCEL_PRIVACY' }), [act]),
+  };
 }

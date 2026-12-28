@@ -12,6 +12,7 @@ button { font: inherit; }
 .boardWrap { position: relative; }
 .board { width: 100%; height: auto; display: block; border-radius: 12px; box-shadow: 0 20px 60px #0008; }
 .coin { pointer-events: none; }
+.coin circle { transition: stroke-width .15s; }
 .coin.movable { pointer-events: auto; cursor: pointer; }
 .coin.movable:hover circle:nth-of-type(2) { stroke-width: 0.12; }
 .ring { animation: pulse 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -23,7 +24,8 @@ button { font: inherit; }
 .turn .who { font-weight: 600; }
 .turn .sub { color: #8b93a8; font-size: 13px; }
 .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
-.die { margin-left: auto; width: 52px; height: 52px; display: grid; place-items: center; font-size: 28px; font-weight: 700; background: #fff; color: #111; border-radius: 12px; }
+.die { margin-left: auto; width: 52px; height: 52px; display: grid; place-items: center; background: linear-gradient(145deg,#fff,#dfe3ee); border-radius: 12px; box-shadow: 0 4px 12px #0006; flex: none; }
+.turnText { min-width: 0; }
 .controls { display: grid; gap: 10px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn { background: #232a3d; color: #e8ebf4; border: 1px solid #323b55; padding: 9px 14px; border-radius: 10px; cursor: pointer; }
@@ -46,3 +48,10 @@ button { font: inherit; }
 .pill.token { background: #5a4a10; color: #ffd75e; }
 .log { margin: 0; padding-left: 18px; font-size: 12px; color: #7f879c; display: grid; gap: 2px; list-style: none; padding: 0; }
 .winner h2 { margin: 0; font-size: 32px; }
+
+.score li.beat .name { animation: blink .7s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .45; } }
+.winner { position: relative; overflow: hidden; text-align: center; padding: 8px 0; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti span { position: absolute; top: 0; width: 8px; height: 12px; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) { .ring, .score li.beat .name { animation: none; } }

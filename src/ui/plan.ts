@@ -1,0 +1,113 @@
+import type { Seat, ViewEvent } from '../engine';
+
+/**
+ * Turns the (already filtered) events of one frame into animation steps.
+ * Pure and free of raw game state, so the "hidden moves look identical" rule is testable.
+ */
+
+export const TIMING = {
+  diceMs: 850,
+  hopMs: 190,
+  /** Every hidden move or hidden "no move" lasts exactly this long. */
+  hiddenBeatMs: 700,
+  burstMs: 650,
+  noticeMs: 600,
+  settle: { privacy: 600, kill: 400, finish: 350 },
+} as const;
+
+export const REDUCED = {
+  diceMs: 250,
+  hopMs: 0,
+  hiddenBeatMs: 300,
+  burstMs: 150,
+  noticeMs: 300,
+  settle: { privacy: 150, kill: 120, finish: 120 },
+} as const;
+
+export type Step =
+  | { kind: 'dice'; value: number; ms: number; tumble: boolean }
+  | { kind: 'hop'; seat: Seat; coin: number; path: number[]; msPerHop: number }
+  | {
+      kind: 'hiddenBeat';
+      seat: Seat;
+      ms: number;
+      /** Only present for the owner's own filtered events; drawn only if their coin is on screen. */
+      hop?: { coin: number; path: number[]; msPerHop: number };
+    }
+  | { kind: 'burst'; square: number; victim: Seat; ms: number; show: boolean }
+  | { kind: 'notice'; text: string; ms: number }
+  | { kind: 'token'; seat: Seat };
+
+export interface FramePlan {
+  steps: Step[];
+  /** Time to wait after the frame is shown, for fades and glides. */
+  settleMs: number;
+}
+
+export function planFrame(events: readonly ViewEvent[], reduced: boolean): FramePlan {
+  const T = reduced ? REDUCED : TIMING;
+  const steps: Step[] = [];
+  let settle = 0;
+  for (const e of events) {
+    switch (e.type) {
+      case 'rolled':
+        steps.push({ kind: 'dice', value: e.value, ms: T.diceMs, tumble: !reduced });
+        break;
+      case 'moved':
+        if (e.concealed) {
+          // Same notice and same total duration as an observer's hiddenMove; the hop is squeezed
+          // into that fixed time, so timing never depends on the roll or the coin.
+          steps.push({
+            kind: 'hiddenBeat',
+            seat: e.seat,
+            ms: T.hiddenBeatMs,
+            hop: { coin: e.coin, path: e.path, msPerHop: reduced ? 0 : T.hiddenBeatMs / e.path.length },
+          });
+        } else {
+          steps.push({ kind: 'hop', seat: e.seat, coin: e.coin, path: e.path, msPerHop: T.hopMs });
+        }
+        break;
+      case 'hiddenMove':
+        // No coin, no path, fixed duration: a hidden move and a hidden "no move" are the same.
+        steps.push({ kind: 'hiddenBeat', seat: e.seat, ms: T.hiddenBeatMs });
+        break;
+      case 'noMoves':
+        // A concealed "no legal move" must look exactly like a concealed move.
+        if (e.concealed) steps.push({ kind: 'hiddenBeat', seat: e.seat, ms: T.hiddenBeatMs });
+        else steps.push({ kind: 'notice', text: 'No legal move', ms: T.noticeMs });
+        break;
+      case 'sixVoided':
+        steps.push({ kind: 'notice', text: 'Third six: turn lost', ms: T.noticeMs });
+        break;
+      case 'killed':
+        steps.push({ kind: 'burst', square: e.square, victim: e.victim, ms: T.burstMs, show: !reduced });
+        settle = Math.max(settle, T.settle.kill);
+        break;
+      case 'tokenEarned':
+        steps.push({ kind: 'token', seat: e.seat });
+        break;
+      case 'finished':
+        settle = Math.max(settle, T.settle.finish);
+        break;
+      case 'privacyActivated':
+      case 'privacyEnded':
+      case 'privacyExposed':
+      case 'privacyRehidden':
+        settle = Math.max(settle, T.settle.privacy);
+        break;
+      default:
+        break;
+    }
+  }
+  return { steps, settleMs: settle };
+}
+
+/** Total time a plan occupies, for comparing plans. */
+export function planDuration(p: FramePlan): number {
+  let t = p.settleMs;
+  for (const s of p.steps) {
+    if (s.kind === 'dice' || s.kind === 'hiddenBeat' || s.kind === 'burst' || s.kind === 'notice') t += s.ms;
+    if (s.kind === 'hop') t += s.msPerHop * s.path.length;
+  }
+  return t;
+}
