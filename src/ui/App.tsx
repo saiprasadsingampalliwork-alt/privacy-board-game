@@ -4,6 +4,7 @@ import type { ViewState } from '../engine';
 import { Board } from './Board';
 import { Dice } from './Dice';
 import { SEAT_COLORS, SEAT_NAMES } from './geometry';
+import { useAutoMove } from './useAutoMove';
 import { type BoardApi, useDirector } from './useDirector';
 import { useGame } from './useGame';
 import { screenReveals } from './reveal';
@@ -108,6 +109,7 @@ function Game({
 
   const view = revealed ? frame.peek : frame.plain;
   const locked = dir.busy;
+  useAutoMove({ pending: g.autoMovePending, busy: dir.busy, frameId: dir.shownId, reduced, play: g.autoMove });
   const cur = view.players[view.current]!;
   const over = view.phase === 'over';
   const myHiddenTurn = hidden !== null && hidden === cur.seat;

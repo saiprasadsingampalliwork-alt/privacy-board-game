@@ -64,6 +64,30 @@ export function legalMoves(s: GameState): number[] {
   return legalMovesFor(currentPlayer(s), s.roll);
 }
 
+/**
+ * Legal moves with interchangeable coins merged: coins at the same progress (all in base,
+ * or stacked on one square) are one move. Returns one representative coin (lowest index) each.
+ */
+export function distinctMoves(s: GameState): number[] {
+  const me = currentPlayer(s);
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const i of legalMoves(s)) {
+    const progress = me.coins[i]!;
+    if (!seen.has(progress)) {
+      seen.add(progress);
+      out.push(i);
+    }
+  }
+  return out;
+}
+
+/** The coin to play automatically: set only when there is exactly one meaningfully different move. */
+export function autoMoveCoin(s: GameState): number | null {
+  const moves = distinctMoves(s);
+  return moves.length === 1 ? moves[0]! : null;
+}
+
 export function canActivatePrivacy(s: GameState): boolean {
   const me = currentPlayer(s);
   return (

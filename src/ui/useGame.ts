@@ -1,6 +1,7 @@
 import { type MutableRefObject, useCallback, useReducer, useRef } from 'react';
 import {
   type Action,
+  autoMoveCoin,
   createGame,
   type GameState,
   reduce,
@@ -146,9 +147,17 @@ export function useGame(players: number, peekRef: MutableRefObject<boolean>) {
       }
     : undefined;
 
+  // Whether exactly one meaningfully different move is waiting. The coin itself stays in here.
+  const autoMovePending = store.state.phase === 'awaitMove' && autoMoveCoin(store.state) !== null;
+
   return {
     frames: store.frames,
     dev,
+    autoMovePending,
+    autoMove: useCallback(() => {
+      const coin = autoMoveCoin(latest.current.state);
+      if (coin !== null) act({ type: 'MOVE', coin });
+    }, [act]),
     roll: useCallback(() => {
       const forced = import.meta.env.DEV ? latest.current.devRolls[0] : undefined;
       act({ type: 'ROLL', value: forced ?? rollDie(Math.random) });
