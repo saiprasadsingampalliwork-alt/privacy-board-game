@@ -1,4 +1,4 @@
-import { type MutableRefObject, useCallback, useReducer } from 'react';
+import { type MutableRefObject, useCallback, useReducer, useRef } from 'react';
 import {
   type Action,
   createGame,
@@ -11,6 +11,7 @@ import {
   visibleEventsFor,
   visibleStateFor,
 } from '../engine';
+import { type DevPatch, type DevSnapshot, applyDevPatch, devSnapshot } from './devState';
 import { describeEvent } from './format';
 
 /**
@@ -40,9 +41,14 @@ interface Store {
   state: GameState;
   frames: Frame[];
   nextLine: number;
+  /** DEV ONLY: dice values to use for the next rolls. Always empty in production. */
+  devRolls: number[];
 }
 
-type StoreAction = { kind: 'act'; action: Action; peeking: boolean };
+type StoreAction =
+  | { kind: 'act'; action: Action; peeking: boolean }
+  | { kind: 'dev'; patch: DevPatch }
+  | { kind: 'devRolls'; rolls: number[] };
 
 /** Seat that is currently hidden from the table, from public information only. */
 export function hiddenSeatOf(state: GameState): Seat | null {
@@ -74,10 +80,20 @@ function makeFrame(id: number, state: GameState, events: ViewEvent[], lines: Log
 
 function init(players: number): Store {
   const state = createGame(players);
-  return { state, frames: [makeFrame(0, state, [], [])], nextLine: 1 };
+  return { state, frames: [makeFrame(0, state, [], [])], nextLine: 1, devRolls: [] };
 }
 
 function storeReducer(store: Store, a: StoreAction): Store {
+  if (import.meta.env.DEV && a.kind === 'devRolls') return { ...store, devRolls: a.rolls };
+  if (import.meta.env.DEV && a.kind === 'dev') {
+    const d = applyDevPatch(store.state, a.patch);
+    if (!d.ok) return store;
+    const last = store.frames[store.frames.length - 1]!;
+    const line = { id: store.nextLine, text: '[dev] state edited' };
+    const frame = makeFrame(last.id + 1, d.state, [], [line]);
+    return { ...store, state: d.state, frames: [...store.frames, frame].slice(-60), nextLine: store.nextLine + 1 };
+  }
+  if (a.kind !== 'act') return store;
   const r = reduce(store.state, a.action);
   if (!r.ok) return store;
   const animEvents = visibleEventsFor(r.events, eventViewer(store.state, a.peeking));
@@ -89,7 +105,22 @@ function storeReducer(store: Store, a: StoreAction): Store {
   }
   const last = store.frames[store.frames.length - 1]!;
   const frame = makeFrame(last.id + 1, r.state, animEvents, lines);
-  return { state: r.state, frames: [...store.frames, frame].slice(-60), nextLine: n };
+  const usedRoll = import.meta.env.DEV && a.action.type === 'ROLL' && store.devRolls.length > 0;
+  return {
+    state: r.state,
+    frames: [...store.frames, frame].slice(-60),
+    nextLine: n,
+    devRolls: usedRoll ? store.devRolls.slice(1) : store.devRolls,
+  };
+}
+
+/** DEV ONLY handle returned by useGame; undefined in production builds. */
+export interface DevTools {
+  snapshot: DevSnapshot;
+  rolls: number[];
+  /** Returns an error message, or null on success. */
+  apply(patch: DevPatch): string | null;
+  setRolls(rolls: number[]): void;
 }
 
 export function useGame(players: number, peekRef: MutableRefObject<boolean>) {
@@ -98,9 +129,30 @@ export function useGame(players: number, peekRef: MutableRefObject<boolean>) {
     (action: Action) => dispatch({ kind: 'act', action, peeking: peekRef.current }),
     [peekRef],
   );
+  const latest = useRef(store);
+  latest.current = store;
+
+  const dev: DevTools | undefined = import.meta.env.DEV
+    ? {
+        snapshot: devSnapshot(store.state),
+        rolls: store.devRolls,
+        apply(patch) {
+          const r = applyDevPatch(latest.current.state, patch);
+          if (!r.ok) return r.error;
+          dispatch({ kind: 'dev', patch });
+          return null;
+        },
+        setRolls: (rolls) => dispatch({ kind: 'devRolls', rolls }),
+      }
+    : undefined;
+
   return {
     frames: store.frames,
-    roll: useCallback(() => act({ type: 'ROLL', value: rollDie(Math.random) }), [act]),
+    dev,
+    roll: useCallback(() => {
+      const forced = import.meta.env.DEV ? latest.current.devRolls[0] : undefined;
+      act({ type: 'ROLL', value: forced ?? rollDie(Math.random) });
+    }, [act]),
     move: useCallback((coin: number) => act({ type: 'MOVE', coin }), [act]),
     activate: useCallback(() => act({ type: 'ACTIVATE_PRIVACY' }), [act]),
     cancel: useCallback(() => act({ type: 'CANCEL_PRIVACY' }), [act]),

@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import type { ViewState } from '../engine';
 import { Board } from './Board';
 import { Dice } from './Dice';
@@ -7,6 +7,9 @@ import { SEAT_COLORS, SEAT_NAMES } from './geometry';
 import { type BoardApi, useDirector } from './useDirector';
 import { useGame } from './useGame';
 import { usePeek } from './usePeek';
+
+// DEV ONLY: replaced by `null` in production builds, so the panel is never bundled.
+const DevPanel = import.meta.env.DEV ? lazy(() => import('./DevPanel')) : null;
 
 export function App() {
   const [players, setPlayers] = useState<number | null>(null);
@@ -147,6 +150,11 @@ function Game({ players, onExit }: { players: number; onExit: () => void }) {
           New game
         </button>
       </aside>
+      {DevPanel && g.dev && (
+        <Suspense fallback={null}>
+          <DevPanel dev={g.dev} />
+        </Suspense>
+      )}
     </main>
   );
 }
