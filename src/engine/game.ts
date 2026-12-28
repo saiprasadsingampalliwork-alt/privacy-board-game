@@ -1,0 +1,247 @@
+import { allHome, isOnBoard, isSafeSquare, seatsFor, trackSquare } from './board';
+import {
+  type Action,
+  BASE,
+  COINS_PER_PLAYER,
+  FINISHED,
+  type GameEvent,
+  type GameState,
+  type PlayerState,
+  type ReduceResult,
+  type Seat,
+} from './types';
+
+export const PRIVACY_TURNS = 3;
+
+export function createGame(playerCount: number): GameState {
+  const seats = seatsFor(playerCount);
+  return {
+    players: seats.map((seat) => ({
+      seat,
+      coins: Array<number>(COINS_PER_PLAYER).fill(BASE),
+      hasToken: false,
+    })),
+    current: 0,
+    phase: 'awaitRoll',
+    roll: null,
+    rollsThisTurn: 0,
+    consecutiveSixes: 0,
+    privacy: null,
+    winner: null,
+  };
+}
+
+export const currentPlayer = (s: GameState): PlayerState => s.players[s.current]!;
+
+export const getPlayer = (s: GameState, seat: Seat): PlayerState => {
+  const p = s.players.find((x) => x.seat === seat);
+  if (!p) throw new Error(`No player in seat ${seat}`);
+  return p;
+};
+
+/** True while this seat's coins are concealed from the other players. */
+export const isHidden = (s: GameState, seat: Seat): boolean =>
+  s.privacy !== null && s.privacy.seat === seat && !s.privacy.exposed;
+
+const hasCoinOnBoard = (p: PlayerState): boolean => p.coins.some(isOnBoard);
+
+/** Coin indices that can legally move with `roll`. */
+export function legalMovesFor(player: PlayerState, roll: number): number[] {
+  const out: number[] = [];
+  player.coins.forEach((progress, i) => {
+    if (progress === BASE) {
+      if (roll === 6) out.push(i);
+    } else if (progress < FINISHED && progress + roll <= FINISHED) {
+      out.push(i);
+    }
+  });
+  return out;
+}
+
+/** Legal coin moves for the pending roll (empty unless phase is 'awaitMove'). */
+export function legalMoves(s: GameState): number[] {
+  if (s.phase !== 'awaitMove' || s.roll === null) return [];
+  return legalMovesFor(currentPlayer(s), s.roll);
+}
+
+export function canActivatePrivacy(s: GameState): boolean {
+  const me = currentPlayer(s);
+  return (
+    s.phase === 'awaitRoll' &&
+    s.rollsThisTurn === 0 &&
+    me.hasToken &&
+    s.privacy === null &&
+    hasCoinOnBoard(me)
+  );
+}
+
+export function canCancelPrivacy(s: GameState): boolean {
+  return s.phase !== 'over' && s.privacy !== null && s.privacy.seat === currentPlayer(s).seat;
+}
+
+const fail = (error: string): ReduceResult => ({ ok: false, error });
+
+/**
+ * The whole rules engine: (state, action) → (new state, events).
+ * Pure: never mutates `prev`. Invalid actions return { ok: false }.
+ */
+export function reduce(prev: GameState, action: Action): ReduceResult {
+  if (prev.phase === 'over') return fail('The game is over');
+  const s = structuredClone(prev);
+  const events: GameEvent[] = [];
+  const me = currentPlayer(s);
+
+  switch (action.type) {
+    case 'ACTIVATE_PRIVACY': {
+      if (!canActivatePrivacy(s)) return fail('Privacy cannot be activated now');
+      me.hasToken = false;
+      s.privacy = { seat: me.seat, turnsLeft: PRIVACY_TURNS, exposed: false };
+      events.push({ type: 'privacyActivated', seat: me.seat });
+      return { ok: true, state: s, events };
+    }
+
+    case 'CANCEL_PRIVACY': {
+      if (!canCancelPrivacy(s)) return fail('Nothing to cancel');
+      s.privacy = null;
+      events.push({ type: 'privacyEnded', seat: me.seat, reason: 'cancelled' });
+      return { ok: true, state: s, events };
+    }
+
+    case 'ROLL': {
+      if (s.phase !== 'awaitRoll') return fail('Not waiting for a roll');
+      const v = action.value;
+      if (!Number.isInteger(v) || v < 1 || v > 6) return fail('Dice value must be 1–6');
+      s.rollsThisTurn++;
+      events.push({ type: 'rolled', seat: me.seat, value: v });
+
+      if (v === 6) {
+        s.consecutiveSixes++;
+        if (s.consecutiveSixes >= 3) {
+          events.push({ type: 'sixVoided', seat: me.seat });
+          endTurn(s, events);
+          return { ok: true, state: s, events };
+        }
+      } else {
+        s.consecutiveSixes = 0;
+      }
+
+      if (legalMovesFor(me, v).length === 0) {
+        events.push({ type: 'noMoves', seat: me.seat, concealed: isHidden(s, me.seat) });
+        if (v === 6) {
+          s.roll = null; // extra roll, still awaiting a roll
+        } else {
+          endTurn(s, events);
+        }
+        return { ok: true, state: s, events };
+      }
+      s.roll = v;
+      s.phase = 'awaitMove';
+      return { ok: true, state: s, events };
+    }
+
+    case 'MOVE': {
+      if (s.phase !== 'awaitMove' || s.roll === null) return fail('Not waiting for a move');
+      if (!legalMovesFor(me, s.roll).includes(action.coin)) return fail('Illegal move');
+      const roll = s.roll;
+      const concealed = isHidden(s, me.seat);
+
+      const from = me.coins[action.coin]!;
+      const to = from === BASE ? 0 : from + roll;
+      const path: number[] = [];
+      if (from === BASE) path.push(0);
+      else for (let p = from + 1; p <= to; p++) path.push(p);
+      me.coins[action.coin] = to;
+      events.push({ type: 'moved', seat: me.seat, coin: action.coin, from, to, path, concealed });
+      if (to === FINISHED) events.push({ type: 'finished', seat: me.seat, coin: action.coin });
+
+      // Kills
+      let kills = 0;
+      const square = trackSquare(me.seat, to);
+      if (square !== null && !isSafeSquare(square)) {
+        for (const other of s.players) {
+          if (other.seat === me.seat) continue;
+          other.coins.forEach((progress, i) => {
+            if (trackSquare(other.seat, progress) === square) {
+              other.coins[i] = BASE;
+              kills++;
+              events.push({
+                type: 'killed',
+                seat: me.seat,
+                victim: other.seat,
+                victimCoin: i,
+                killerCoin: action.coin,
+                square,
+              });
+            }
+          });
+        }
+      }
+
+      if (kills > 0) {
+        const killerHidden = s.privacy?.seat === me.seat;
+        if (killerHidden) {
+          // Kills while hidden earn no token; the killer is exposed until their next turn.
+          if (!s.privacy!.exposed) {
+            s.privacy!.exposed = true;
+            events.push({ type: 'privacyExposed', seat: me.seat });
+          }
+        } else if (!me.hasToken) {
+          me.hasToken = true;
+          events.push({ type: 'tokenEarned', seat: me.seat });
+        }
+      }
+
+      // Privacy ends once the hidden player has nothing left on the track.
+      if (s.privacy) {
+        const hp = getPlayer(s, s.privacy.seat);
+        if (!hasCoinOnBoard(hp)) {
+          events.push({ type: 'privacyEnded', seat: hp.seat, reason: 'noCoins' });
+          s.privacy = null;
+        }
+      }
+
+      if (allHome(me.coins)) {
+        s.phase = 'over';
+        s.winner = me.seat;
+        s.roll = null;
+        events.push({ type: 'won', seat: me.seat });
+        return { ok: true, state: s, events };
+      }
+
+      if (roll === 6) {
+        s.phase = 'awaitRoll';
+        s.roll = null;
+      } else {
+        endTurn(s, events);
+      }
+      return { ok: true, state: s, events };
+    }
+  }
+}
+
+/** Ends the current turn, ticks the privacy clock, and starts the next player's turn. */
+function endTurn(s: GameState, events: GameEvent[]): void {
+  const ending = currentPlayer(s).seat;
+  events.push({ type: 'turnEnded', seat: ending });
+
+  if (s.privacy && s.privacy.seat === ending) {
+    s.privacy.turnsLeft--;
+    if (s.privacy.turnsLeft <= 0) {
+      s.privacy = null;
+      events.push({ type: 'privacyEnded', seat: ending, reason: 'expired' });
+    }
+  }
+
+  s.current = (s.current + 1) % s.players.length;
+  s.phase = 'awaitRoll';
+  s.roll = null;
+  s.rollsThisTurn = 0;
+  s.consecutiveSixes = 0;
+  const next = currentPlayer(s).seat;
+  events.push({ type: 'turnStarted', seat: next });
+
+  if (s.privacy && s.privacy.seat === next && s.privacy.exposed) {
+    s.privacy.exposed = false;
+    events.push({ type: 'privacyRehidden', seat: next });
+  }
+}

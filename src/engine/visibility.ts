@@ -1,0 +1,63 @@
+import { currentPlayer, isHidden, legalMoves } from './game';
+import type { GameEvent, GameState, PrivacyState, Phase, Seat, ViewEvent } from './types';
+
+export interface ViewPlayer {
+  seat: Seat;
+  /** Progress per coin, or 'hidden' for a concealed coin on the track. */
+  coins: (number | 'hidden')[];
+  hasToken: boolean;
+}
+
+/** What a given viewer is allowed to know. Contains no hidden coin positions. */
+export interface ViewState {
+  players: ViewPlayer[];
+  current: number;
+  phase: Phase;
+  roll: number | null;
+  rollsThisTurn: number;
+  privacy: PrivacyState | null;
+  winner: Seat | null;
+  /** Movable coins; only filled for the current player's own view (never for observers). */
+  legalMoves: number[];
+}
+
+/**
+ * State as seen by `viewer` (a seat, or null for someone who is not the owner).
+ * Hidden coins on the track are masked unless the viewer owns them.
+ * Base and finished coins are always visible.
+ */
+export function visibleStateFor(state: GameState, viewer: Seat | null): ViewState {
+  const cur = currentPlayer(state).seat;
+  return {
+    players: state.players.map((p) => {
+      const mask = isHidden(state, p.seat) && viewer !== p.seat;
+      return {
+        seat: p.seat,
+        hasToken: p.hasToken,
+        coins: p.coins.map((c) => (mask && c > -1 && c < 56 ? 'hidden' : c)),
+      };
+    }),
+    current: state.current,
+    phase: state.phase,
+    roll: state.roll,
+    rollsThisTurn: state.rollsThisTurn,
+    privacy: state.privacy ? { ...state.privacy } : null,
+    winner: state.winner,
+    legalMoves: viewer !== null && viewer === cur ? legalMoves(state) : [],
+  };
+}
+
+/**
+ * Events as seen by `viewer`. A concealed move (or a concealed "no legal move")
+ * is collapsed to a bare `hiddenMove` for everyone but the owner: no coin id,
+ * no from/to, no path. Everything else is already public by the rules
+ * (rolls, kills, privacy changes, tokens).
+ */
+export function visibleEventsFor(events: readonly GameEvent[], viewer: Seat | null): ViewEvent[] {
+  return events.map((e): ViewEvent => {
+    if ((e.type === 'moved' || e.type === 'noMoves') && e.concealed && e.seat !== viewer) {
+      return { type: 'hiddenMove', seat: e.seat };
+    }
+    return e;
+  });
+}

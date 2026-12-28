@@ -1,0 +1,96 @@
+/** Seat = board corner. Turn order runs clockwise 0 → 1 → 2 → 3. */
+export type Seat = 0 | 1 | 2 | 3;
+
+export const COINS_PER_PLAYER = 4;
+
+/**
+ * Coin progress encoding (per owner):
+ *   -1        in base
+ *   0..50     on the shared track (0 = the owner's start square)
+ *   51..55    in the owner's private home column
+ *   56        finished (home)
+ */
+export const BASE = -1;
+export const LAST_TRACK = 50;
+export const FINISHED = 56;
+
+export interface PlayerState {
+  seat: Seat;
+  coins: number[];
+  hasToken: boolean;
+}
+
+export interface PrivacyState {
+  seat: Seat;
+  /** Own turns left, counting the current one. Starts at 3. */
+  turnsLeft: number;
+  /** True after a hidden coin kills: coins are visible until the owner's next turn starts. */
+  exposed: boolean;
+}
+
+export type Phase = 'awaitRoll' | 'awaitMove' | 'over';
+
+export interface GameState {
+  /** Players in turn order. */
+  players: PlayerState[];
+  /** Index into `players` of the player whose turn it is. */
+  current: number;
+  phase: Phase;
+  /** The roll waiting to be played (phase 'awaitMove'). */
+  roll: number | null;
+  rollsThisTurn: number;
+  consecutiveSixes: number;
+  privacy: PrivacyState | null;
+  winner: Seat | null;
+}
+
+export type Action =
+  | { type: 'ACTIVATE_PRIVACY' }
+  | { type: 'CANCEL_PRIVACY' }
+  /** The dice value is supplied by the caller so the engine stays deterministic. */
+  | { type: 'ROLL'; value: number }
+  | { type: 'MOVE'; coin: number };
+
+export type PrivacyEndReason = 'expired' | 'cancelled' | 'noCoins';
+
+export type GameEvent =
+  | { type: 'turnStarted'; seat: Seat }
+  | { type: 'turnEnded'; seat: Seat }
+  | { type: 'privacyActivated'; seat: Seat }
+  | { type: 'privacyEnded'; seat: Seat; reason: PrivacyEndReason }
+  | { type: 'privacyExposed'; seat: Seat }
+  | { type: 'privacyRehidden'; seat: Seat }
+  | { type: 'rolled'; seat: Seat; value: number }
+  | { type: 'sixVoided'; seat: Seat }
+  | { type: 'noMoves'; seat: Seat; concealed: boolean }
+  | {
+      type: 'moved';
+      seat: Seat;
+      coin: number;
+      from: number;
+      to: number;
+      /** Progress values visited, one per hop. */
+      path: number[];
+      /** The mover was hidden when the move began. */
+      concealed: boolean;
+    }
+  | {
+      type: 'killed';
+      seat: Seat;
+      victim: Seat;
+      victimCoin: number;
+      killerCoin: number;
+      /** Absolute track square (0..51) where the kill happened. */
+      square: number;
+    }
+  | { type: 'tokenEarned'; seat: Seat }
+  | { type: 'finished'; seat: Seat; coin: number }
+  | { type: 'won'; seat: Seat };
+
+/** What an observer is told when a hidden player acts: that they acted, nothing more. */
+export type HiddenMoveEvent = { type: 'hiddenMove'; seat: Seat };
+export type ViewEvent = GameEvent | HiddenMoveEvent;
+
+export type ReduceResult =
+  | { ok: true; state: GameState; events: GameEvent[] }
+  | { ok: false; error: string };
