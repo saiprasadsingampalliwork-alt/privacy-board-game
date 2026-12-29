@@ -101,3 +101,19 @@ Suggested stops, each ending in your review before anything is pushed:
 3. One hidden player at a time at every size?
 4. The colours and shapes for seats 4–7 (Violet star, Orange plus, Rose hexagon, Slate cross)?
 5. Ship 6 first, then 8?
+
+## 9. Revision: two 6-player boards to compare
+
+Revised mockups: [design/mockups/six-player-boards.html](design/mockups/six-player-boards.html) and the four images `six-A-hex-phone.jpg`, `six-A-hex-desktop.jpg`, `six-B-ring-phone.jpg`, `six-B-ring-desktop.jpg` in the same folder. Both draw one connected board on a solid base with yards filling the gaps, and mark every start square, home entry and the direction of travel (clockwise).
+
+| | A: connected hex star | B: grid-aligned ring |
+|---|---|---|
+| Squares on a 390 px phone | about 25 px (today 24) | about 32 px |
+| Squares on a 1280×800 desktop | about 41 px | about 39 px |
+| Loop | 60 squares | 70 squares (a longer game, about +15% over A) |
+| Home column | 3, then a shared centre | 3, then each seat's own finish square |
+| Look | angled edges with thin outlines | crisp pixel squares, like today |
+| Seats | six identical arms | left and right arms differ in shape from the four corner arms |
+| Phone orientation | turned point-up | turned to stand upright |
+
+Safe squares are start plus one star per arm in both. Choosing between them is the decision that blocks the engine work: both need the same board spec (arms, lane lengths, loop, home column), so the engine stage does not depend on the choice, but the UI stage does.

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>6-player boards: connected hex star vs grid-aligned ring (static mockup)</title>
+<style>
+:root{--ink:#17120e;--cream:#efe6d0;--dim:#b9ac90}
+*{box-sizing:border-box}
+body{margin:0;background:#0f0b08;color:var(--cream);font-family:"Pixelify Sans","Courier New",monospace;padding:26px 30px 60px;width:1400px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:.08em;text-transform:uppercase}
+h2{font-size:21px;margin:34px 0 6px;letter-spacing:.08em;text-transform:uppercase;color:#d19a2b}
+p.n{margin:0 0 12px;color:var(--dim);font-size:14px;max-width:1250px;line-height:1.4}
+.row{display:flex;gap:34px;align-items:flex-start}
+.frame{position:relative;overflow:hidden;background:var(--ink);border:3px solid var(--cream);box-shadow:8px 8px 0 #7a1f2e}
+.lbl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
+.cap{font-size:13px;color:var(--dim);margin-top:11px;max-width:460px;line-height:1.35}
+.top{display:flex;justify-content:center;align-items:center;height:44px;position:relative}
+.top b{letter-spacing:.14em;font-size:17px;text-transform:uppercase}
+.sq{width:30px;height:30px;border:3px solid var(--cream);position:absolute;top:7px}
+.chips{display:grid;gap:5px;padding:0 8px}
+.chip{display:flex;align-items:center;gap:7px;border:3px solid var(--c);padding:3px 6px;font-size:13px;line-height:1.05;min-width:0}
+.chip.turn{background:var(--cream);color:var(--ink)}
+.chip small{display:block;opacity:.8;font-size:10px;text-transform:uppercase}
+.tray{border:3px solid var(--cream);box-shadow:6px 6px 0 #7a1f2e;margin:8px 14px;padding:9px 12px;display:flex;gap:12px;align-items:center}
+.die{width:50px;height:50px;background:var(--cream);box-shadow:6px 6px 0 #7a1f2e;display:grid;place-items:center}
+.die i{width:11px;height:11px;background:var(--ink);display:block}
+.tray .t{font-size:17px;letter-spacing:.08em;text-transform:uppercase}.tray .s{font-size:12px;color:var(--dim)}
+.hint{color:#d19a2b;font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-top:5px;text-align:center}
+.key{display:flex;gap:26px;flex-wrap:wrap;margin:6px 0 14px;font-size:13px;color:var(--dim)}
+.key span{display:flex;align-items:center;gap:8px}
+table{border-collapse:collapse;font-size:14px;margin-top:8px}
+td,th{border:2px solid #3a3027;padding:6px 12px;text-align:left}th{color:#d19a2b;font-weight:400;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
+</style></head><body>
+<h1>6 players: two board options</h1>
+<p class="n">Static mockups. Both are one connected board on a solid base, with the loop continuing from each arm to the next and the yards filling the gaps. Same rules, same seats and colours. 2–4 players keep today's board.</p>
+<div class="key" id="key"></div>
+
+<h2>Option A: connected hex star</h2>
+<p class="n">Six angled arms around a hexagonal hub. One junction square links the end of each arm's outgoing lane to the next arm's incoming lane. Each yard is the wedge next to its own arm's start square. On a phone the board is turned point-up so it fills the width; on desktop it sits flat-top.</p>
+<div class="row" id="A"></div>
+
+<h2>Option B: grid-aligned ring</h2>
+<p class="n">Six straight arms on the pixel grid: one to the left, one to the right, two up and two down. The loop runs along the band between them. Every square stays a crisp pixel square. On a phone the board is turned to stand upright. Each seat's home column ends in its own finish square instead of a shared centre.</p>
+<div class="row" id="B"></div>
+
+<h2>Side by side</h2>
+<div id="cmp"></div>
+
+<script>
+const INK='#17120e',CREAM='#efe6d0',PLATE='#2a1f16';
+const SEATS=[
+ {n:'Red',c:'#7a1f2e',s:'circle'},{n:'Green',c:'#7d8a35',s:'tri'},{n:'Yellow',c:'#d19a2b',s:'square'},{n:'Blue',c:'#1d5468',s:'diamond'},
+ {n:'Violet',c:'#6b3f8f',s:'star'},{n:'Orange',c:'#c2602a',s:'plus'}];
+const ORDER=[0,1,4,2,3,5]; // seats clockwise, arm by arm
+const f=(n)=>n.toFixed(2);
+function glyph(kind,x,y,r,fill,stroke){
+  const st=stroke?` stroke="${stroke}" stroke-width="${r*.22}"`:'';
+  const P=(pts)=>`<polygon points="${pts.map(p=>f(x+p[0]*r)+','+f(y+p[1]*r)).join(' ')}" fill="${fill}"${st}/>`;
+  switch(kind){
+    case 'circle':return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${fill}"${st}/>`;
+    case 'tri':return P([[0,-1],[1,.8],[-1,.8]]);
+    case 'square':return `<rect x="${f(x-r*.85)}" y="${f(y-r*.85)}" width="${f(r*1.7)}" height="${f(r*1.7)}" fill="${fill}"${st}/>`;
+    case 'diamond':return P([[0,-1.1],[1,0],[0,1.1],[-1,0]]);
+    case 'star':{const p=[];for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,k=i%2?.45:1.1;p.push([Math.cos(a)*k,Math.sin(a)*k]);}return P(p);}
+    case 'plus':return P([[-.35,-1],[.35,-1],[.35,-.35],[1,-.35],[1,.35],[.35,.35],[.35,1],[-.35,1],[-.35,.35],[-1,.35],[-1,-.35],[-.35,-.35]]);
+  }
+}
+const sym=(i,size)=>`<svg width="${size}" height="${size}" viewBox="0 0 20 20" style="flex:none"><rect width="20" height="20" fill="${SEATS[i].c}"/>${glyph(SEATS[i].s,10,10,6,CREAM)}</svg>`;
+const poly=(pts,fill,stroke,sw)=>`<polygon points="${pts.map(p=>f(p[0])+','+f(p[1])).join(' ')}" fill="${fill}"${stroke?` stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="miter"`:''}/>`;
+/* little arrow (chevron) at centre c pointing along unit vector d, size s */
+function chev(cx,cy,dx,dy,s,fill){
+  const nx=-dy,ny=dx;
+  return poly([[cx+dx*s,cy+dy*s],[cx-dx*s*.6+nx*s*.8,cy-dy*s*.6+ny*s*.8],[cx-dx*s*.2,cy-dy*s*.2],[cx-dx*s*.6-nx*s*.8,cy-dy*s*.6-ny*s*.8]],fill);
+}
+function pawn(seat,x,y,r){return glyph(SEATS[seat].s,x,y,r,SEATS[seat].c,INK)}
+
+/* ---------------- Option A: hex star ---------------- */
+function boardA(rot){
+  const N=6,L=4,d0=1.5/Math.tan(Math.PI/6),tip=d0+L,ap=tip+.75,Rv=ap/Math.cos(Math.PI/6),R=Math.PI/180;
+  const arm=(k)=>k*60+rot;
+  const P=(k,x,y)=>{const a=arm(k)*R;return [x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];};
+  const polar=(r,deg)=>[r*Math.sin(deg*R),-r*Math.cos(deg*R)];
+  const cell=(k,x,y,w,h,fill,sw=.07)=>poly([P(k,x,y),P(k,x+w,y),P(k,x+w,y+h),P(k,x,y+h)],fill,INK,sw);
+  const loc=(k,x,i)=>[x,-(d0+i+.5)]; // centre of cell index i (0 = next to hub) in lane at column centre x
+  let g='';
+  // solid base
+  const hex=[0,1,2,3,4,5].map(j=>polar(Rv,j*60+30+rot));
+  g+=poly(hex.map(p=>[p[0]*1.035,p[1]*1.035]),'#120d09',CREAM,.1);
+  g+=poly(hex,PLATE,null);
+  // yards (the wedge after each arm, clockwise)
+  ORDER.forEach((seat,k)=>{
+    const S=SEATS[seat],k2=(k+1)%N,bis=k*60+30+rot;
+    const W1=P(k,1.5,-4.7),W3=P(k,1.5,-ap),V=polar(Rv,bis),W3b=P(k2,-1.5,-ap),W1b=P(k2,-1.5,-4.7);
+    const pts=[W1,W3,V,W3b,W1b];
+    g+=poly(pts,S.c,CREAM,.12);
+    const cx=pts.reduce((s,p)=>s+p[0],0)/5,cy=pts.reduce((s,p)=>s+p[1],0)/5,a=bis*R;
+    const Q=(u,v)=>[cx+u*Math.cos(a)-v*Math.sin(a),cy+u*Math.sin(a)+v*Math.cos(a)];
+    const h=1.6;
+    g+=poly([Q(-h,-h),Q(h,-h),Q(h,h),Q(-h,h)],INK,null);
+    g+=poly([Q(-h+.12,-h+.12),Q(h-.12,-h+.12),Q(h-.12,h-.12),Q(-h+.12,h-.12)],CREAM,null);
+    for(const [u,v] of [[-.72,-.72],[.72,-.72],[-.72,.72],[.72,.72]]){const q=Q(u,v);g+=poly([Q(u-.34,v-.34),Q(u+.34,v-.34),Q(u+.34,v+.34),Q(u-.34,v+.34)],S.c+'55',null);g+=pawn(seat,q[0],q[1],.34);}
+  });
+  // arms
+  ORDER.forEach((seat,k)=>{
+    const S=SEATS[seat];
+    for(let i=0;i<L;i++){
+      const y=-(d0+i+1);
+      g+=cell(k,-1.5,y,1,1,CREAM); // arrival lane
+      g+=cell(k,.5,y,1,1,CREAM);   // departure lane
+      g+=cell(k,-.5,y,1,1,i<L-1?S.c:CREAM); // home column / tip
+    }
+    // start square = departure lane, second from the tip
+    g+=cell(k,.5,-(d0+L-1),1,1,S.c);
+    let c=P(k,1,-(d0+L-1)+.5+0);c=P(k,1,-(d0+L-1.5));g+=glyph(S.s,c[0],c[1],.27,CREAM);
+    // home entry = the tip, ringed in the seat colour, arrow pointing in
+    {const t=P(k,0,-(d0+L-.5));g+=poly([P(k,-.5+.1,-(d0+L)+.1),P(k,.5-.1,-(d0+L)+.1),P(k,.5-.1,-(d0+L)+.9),P(k,-.5+.1,-(d0+L)+.9)],'none',S.c,.14);
+     const d=P(k,0,1);const o=P(k,0,0);const vx=d[0]-o[0],vy=d[1]-o[1];g+=chev(t[0],t[1],vx,vy,.26,S.c);}
+    // safe star on the arrival lane
+    {const s=P(k,-1,-(d0+2.5));g+=`<path d="M${f(s[0]-.26)} ${f(s[1]-.06)}h.52v.12h-.52z M${f(s[0]-.06)} ${f(s[1]-.26)}h.12v.52h-.12z" fill="${INK}"/>`;}
+    // travel direction on lanes: outward on the arrival lane, inward on the departure lane
+    {const a1=P(k,-1,-(d0+1.5)),o=P(k,0,0),up=P(k,0,-1);let vx=up[0]-o[0],vy=up[1]-o[1];g+=chev(a1[0],a1[1],vx,vy,.24,INK);
+     const a2=P(k,1,-(d0+1.5));g+=chev(a2[0],a2[1],-vx,-vy,.24,INK);}
+    // junction square to the next arm
+    {const bis=(k*60+30+rot),ap0=d0/Math.cos(Math.PI/6),c=polar(ap0+1.0,bis),a=bis*R;
+     const q=(u,v)=>[c[0]+u*Math.cos(a)-v*Math.sin(a),c[1]+u*Math.sin(a)+v*Math.cos(a)];
+     g+=poly([q(-.5,-.5),q(.5,-.5),q(.5,.5),q(-.5,.5)],CREAM,INK,.07);
+     const tg=[Math.cos(a),Math.sin(a)];g+=chev(c[0],c[1],tg[0],tg[1],.24,INK);}
+  });
+  // hub
+  g+=`<g>`;
+  ORDER.forEach((seat,k)=>{g+=poly([[0,0],P(k,-1.5,-d0),P(k,1.5,-d0)],SEATS[seat].c,CREAM,.07);});
+  g+=`</g>`;
+  // clockwise mark in the hub
+  g+=`<g fill="none" stroke="${CREAM}" stroke-width=".16"><path d="M0 -.85 A.85 .85 0 1 1 -.6 .6"/></g>`+poly([[-.95,.65],[-.3,.95],[-.35,.15]],CREAM,null);
+  const ext=Rv*1.035;
+  // bounding box of hex
+  const xs=hex.map(p=>p[0]*1.035),ys=hex.map(p=>p[1]*1.035);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  return {svg:g,x0,y0,w:x1-x0,h:y1-y0};
+}
+
+/* ---------------- Option B: grid ring ---------------- */
+const BW=18,BH=11;
+const BARMS=[ // clockwise: Left, TL, TR, Right, BR, BL  -> [seat order index]
+];
+function boardB(portrait){
+  const M=(c,r)=>portrait?[BH-1-r,c]:[c,r]; // top-left of a cell
+  const rect=(c,r,w,h,fill,stroke,sw)=>{ // cell rectangle spanning w x h cells
+    const a=M(c,r),b=M(c+w-1,r+h-1);const x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]);
+    const ww=portrait?h:w,hh=portrait?w:h;
+    return `<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${fill}"${stroke?` stroke="${stroke}" stroke-width="${sw}"`:''}/>`;
+  };
+  const ctr=(c,r)=>{const a=M(c,r);return [a[0]+.5,a[1]+.5];};
+  const dir=(c0,r0,c1,r1)=>{const a=ctr(c0,r0),b=ctr(c1,r1);return [b[0]-a[0],b[1]-a[1]];};
+  const W=portrait?BH:BW,H=portrait?BW:BH;
+  let g=`<rect x="-.45" y="-.45" width="${W+.9}" height="${H+.9}" fill="#120d09" stroke="${CREAM}" stroke-width=".1"/><rect x="-.3" y="-.3" width="${W+.6}" height="${H+.6}" fill="${PLATE}"/>`;
+  const seatOf=(i)=>ORDER[i]; // arm order: 0 Left,1 TL,2 TR,3 Right,4 BR,5 BL
+  // yards: [arm index] -> yard origin (col,row)
+  const yardAt={0:[0,0],1:[7,0],2:[14,0],3:[14,7],4:[7,7],5:[0,7]};
+  for(const [ai,[yc,yr]] of Object.entries(yardAt)){
+    const seat=seatOf(+ai),S=SEATS[seat];
+    g+=rect(yc,yr,4,4,CREAM)+rect(yc,yr,4,4,S.c,null).replace('<rect','<rect transform="translate(0 0)"');
+    // frame + panel
+    const a=M(yc,yr),b=M(yc+3,yr+3),x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]);
+    g+=`<rect x="${x+.1}" y="${y+.1}" width="3.8" height="3.8" fill="${S.c}"/><rect x="${x+.5}" y="${y+.5}" width="3" height="3" fill="${INK}"/><rect x="${x+.62}" y="${y+.62}" width="2.76" height="2.76" fill="${CREAM}"/>`;
+    for(const [u,v] of [[1.15,1.15],[2.85,1.15],[1.15,2.85],[2.85,2.85]]){g+=`<rect x="${x+u-.34}" y="${y+v-.34}" width=".68" height=".68" fill="${S.c}55"/>`+pawn(seat,x+u,y+v,.34);}
+  }
+  // track path, clockwise
+  const path=[];
+  const add=(c,r)=>path.push([c,r]);
+  for(let c=0;c<=3;c++)add(c,4); add(4,4); for(let r=3;r>=0;r--)add(4,r);
+  add(5,0); for(let r=0;r<=4;r++)add(6,r); for(let c=7;c<=10;c++)add(c,4);
+  add(11,4); for(let r=3;r>=0;r--)add(11,r); add(12,0); for(let r=0;r<=4;r++)add(13,r);
+  for(let c=14;c<=17;c++)add(c,4); add(17,5); for(let c=17;c>=14;c--)add(c,6);
+  add(13,6); for(let r=7;r<=10;r++)add(13,r); add(12,10); for(let r=10;r>=6;r--)add(11,r);
+  for(let c=10;c>=7;c--)add(c,6); add(6,6); for(let r=7;r<=10;r++)add(6,r); add(5,10); for(let r=10;r>=6;r--)add(4,r);
+  for(let c=3;c>=0;c--)add(c,6); add(0,5);
+  // home columns: [tip..finish] per arm index
+  const homes={0:[[1,5],[2,5],[3,5],[4,5]],1:[[5,1],[5,2],[5,3],[5,4]],2:[[12,1],[12,2],[12,3],[12,4]],3:[[16,5],[15,5],[14,5],[13,5]],4:[[12,9],[12,8],[12,7],[12,6]],5:[[5,9],[5,8],[5,7],[5,6]]};
+  const tips={0:[0,5],1:[5,0],2:[12,0],3:[17,5],4:[12,10],5:[5,10]};
+  const starts={0:[1,4],1:[6,1],2:[13,1],3:[16,6],4:[11,9],5:[4,9]};
+  const stars=[[2,6],[4,2],[11,2],[15,4],[13,8],[6,8]];
+  const key=(c,r)=>c+','+r; const set=new Map();
+  path.forEach(([c,r])=>g+=rect(c,r,1,1,CREAM,INK,.07));
+  // centre strip
+  g+=rect(5,5,8,1,'#120d09',CREAM,.06);
+  for(const [ai,cells] of Object.entries(homes)){
+    const S=SEATS[seatOf(+ai)];
+    cells.forEach(([c,r],i)=>{g+=rect(c,r,1,1,i<3?S.c:S.c,INK,.07); if(i===3){const q=ctr(c,r);g+=glyph(S.s,q[0],q[1],.3,CREAM);}});
+  }
+  for(const [ai,[c,r]] of Object.entries(tips)){const S=SEATS[seatOf(+ai)];g+=rect(c,r,1,1,CREAM,INK,.07);
+    const a=M(c,r);g+=`<rect x="${a[0]+.12}" y="${a[1]+.12}" width=".76" height=".76" fill="none" stroke="${S.c}" stroke-width=".15"/>`;
+    const nx=homes[ai][0];const d=dir(c,r,nx[0],nx[1]);const q=ctr(c,r);g+=chev(q[0],q[1],d[0],d[1],.24,S.c);}
+  for(const [ai,[c,r]] of Object.entries(starts)){const S=SEATS[seatOf(+ai)];g+=rect(c,r,1,1,S.c,INK,.07);const q=ctr(c,r);g+=glyph(S.s,q[0],q[1],.27,CREAM);}
+  for(const [c,r] of stars){const q=ctr(c,r);g+=`<path d="M${f(q[0]-.26)} ${f(q[1]-.06)}h.52v.12h-.52z M${f(q[0]-.06)} ${f(q[1]-.26)}h.12v.52h-.12z" fill="${INK}"/>`;}
+  // direction chevrons: every 5th cell along the loop
+  path.forEach(([c,r],i)=>{ if(i%5!==2) return; const [c2,r2]=path[(i+1)%path.length];const d=dir(c,r,c2,r2);const q=ctr(c,r);
+    if(Math.abs(d[0])+Math.abs(d[1])>1.01) return; g+=chev(q[0],q[1],d[0],d[1],.22,INK);});
+  // pawn on a start square
+  {const q=ctr(...starts[0]);g+=pawn(ORDER[0],q[0],q[1]-.05,.32);}
+  const loop=path.length;
+  return {svg:g,x0:-.45,y0:-.45,w:W+.9,h:H+.9,loop};
+}
+
+/* ---------------- frames ---------------- */
+const chip=(seat,turn,txt)=>`<div class="chip${turn?' turn':''}" style="--c:${SEATS[seat].c}">${sym(seat,20)}<span><b>${SEATS[seat].n}</b><small>${txt}</small></span></div>`;
+function place(b,x,y,w,h,pad=0){ // draw board b into box (x,y,w,h) as large as possible, centred
+  const s=Math.min((w-2*pad)/b.w,(h-2*pad)/b.h),bw=b.w*s,bh=b.h*s;
+  const html=`<svg style="position:absolute;left:${x+(w-bw)/2}px;top:${y+(h-bh)/2}px;width:${bw}px;height:${bh}px;shape-rendering:${b.crisp?'crispEdges':'geometricPrecision'}" viewBox="${b.x0} ${b.y0} ${b.w} ${b.h}">${b.svg}</svg>`;
+  return {html,cell:s};
+}
+function phoneFrame(b){
+  const chips=ORDER.map((s,i)=>chip(s,i===0,i===1?'hidden':'0 home')).join('');
+  const boardTop=44+72,boardH=844-boardTop-98;
+  const p=place(b,0,boardTop,390,boardH,2);
+  return {html:`<div style="position:relative;width:390px;height:844px">
+   <div class="top"><div class="sq" style="left:10px"></div><b>Privacy Ludo</b><div class="sq" style="right:10px"></div></div>
+   <div class="chips" style="grid-template-columns:repeat(3,1fr)">${chips}</div>
+   ${p.html}
+   <div class="tray" style="position:absolute;left:0;right:0;bottom:6px"><div><div class="die"><i></i></div><div class="hint">Tap to roll</div></div><div><div class="t">Red's turn</div><div class="s">Roll to move.</div></div></div></div>`,cell:p.cell};
+}
+function deskFrame(b){
+  const L=ORDER.slice(0,3).map((s,i)=>chip(s,i===0,'0 home')).join(''),Rr=ORDER.slice(3).map(s=>chip(s,false,'0 home')).join('');
+  const p=place(b,276,50,728,730,0);
+  return {html:`<div style="position:relative;width:1280px;height:800px">
+   <div class="top" style="height:44px"><b>Privacy Ludo</b><div class="sq" style="left:16px"></div><div class="sq" style="right:16px"></div></div>
+   <div style="position:absolute;left:24px;top:70px;width:230px;display:grid;gap:8px">${L}</div>
+   ${p.html}
+   <div style="position:absolute;right:24px;top:70px;width:230px;display:grid;gap:8px">${Rr}</div>
+   <div class="tray" style="position:absolute;right:10px;bottom:20px;width:244px;margin:0"><div><div class="die"><i></i></div><div class="hint">Tap to roll</div></div><div><div class="t" style="font-size:15px">Red's turn</div><div class="s">Roll to move.</div></div></div></div>`,cell:p.cell};
+}
+function show(id,mkPhone,mkDesk,capP,capD){
+  const sc=.6,el=document.getElementById(id);
+  const ph=phoneFrame(mkPhone),dk=deskFrame(mkDesk);
+  const fr=(w,h,inner,label,cap)=>`<div><div class="lbl">${label}</div><div class="frame" style="width:${w*sc}px;height:${h*sc}px"><div style="transform:scale(${sc});transform-origin:0 0;position:absolute;left:0;top:0;width:${w}px;height:${h}px">${inner}</div></div><div class="cap">${cap(w===390?ph.cell:dk.cell)}</div></div>`;
+  el.innerHTML=fr(390,844,ph.html,'Phone 390×844',capP)+fr(1280,800,dk.html,'Desktop 1280×800',capD);
+  return {ph:ph.cell,dk:dk.cell};
+}
+const a1=boardA(30),a2=boardA(0),b1=boardB(true),b2=boardB(false);
+const rA=show('A',a1,a2,(c)=>`Point-up, edge to edge: <b>${c.toFixed(0)} px per square</b> (today's 4-player board: 24).`,(c)=>`Flat-top: <b>${c.toFixed(0)} px per square</b> at 1280×800.`);
+const rB=show('B',b1,b2,(c)=>`Standing upright: <b>${c.toFixed(0)} px per square</b>, bigger than today's 24.`,(c)=>`Landscape: <b>${c.toFixed(0)} px per square</b> at 1280×800.`);
+window.single=(opt,dev)=>{
+  const bd=opt==='A'?(dev==='phone'?a1:a2):(dev==='phone'?b1:b2);
+  const fr=dev==='phone'?phoneFrame(bd):deskFrame(bd);
+  document.body.style.cssText='margin:0;padding:0;width:auto;background:#17120e';
+  document.body.innerHTML=fr.html;
+};
+document.getElementById('key').innerHTML=
+ `<span><svg width="22" height="22" viewBox="0 0 20 20"><rect width="20" height="20" fill="#7a1f2e" stroke="#17120e"/><circle cx="10" cy="10" r="5" fill="#efe6d0"/></svg>Start square (seat colour and shape)</span>`+
+ `<span><svg width="22" height="22" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" fill="#efe6d0"/><rect x="3" y="3" width="14" height="14" fill="none" stroke="#7a1f2e" stroke-width="3"/><polygon points="10,15 14,8 6,8" fill="#7a1f2e"/></svg>Home entry: the tip, ringed, arrow into the home column</span>`+
+ `<span><svg width="22" height="22" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" fill="#efe6d0"/><polygon points="16,10 7,5 9,10 7,15" fill="#17120e"/></svg>Direction of travel (clockwise)</span>`+
+ `<span><svg width="22" height="22" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" fill="#efe6d0"/><path d="M5 9h10v2H5z M9 5h2v10H9z" fill="#17120e"/></svg>Safe square</span>`;
+document.getElementById('cmp').innerHTML=`<table><tr><th></th><th>A: hex star</th><th>B: grid ring</th><th>Today (2–4)</th></tr>
+<tr><td>Squares per phone-width cell</td><td>${rA.ph.toFixed(0)} px</td><td>${rB.ph.toFixed(0)} px</td><td>24 px</td></tr>
+<tr><td>Squares per desktop cell</td><td>${rA.dk.toFixed(0)} px</td><td>${rB.dk.toFixed(0)} px</td><td>49 px</td></tr>
+<tr><td>Loop length</td><td>60</td><td>${b2.loop}</td><td>52</td></tr>
+<tr><td>Home column</td><td>3 + shared centre</td><td>3 + own finish square</td><td>5 + shared centre</td></tr>
+<tr><td>Look</td><td>angled edges, thin outlines</td><td>crisp pixel squares, like today</td><td>crisp pixel squares</td></tr>
+<tr><td>Fairness of seats</td><td>all six arms identical</td><td>left and right arms differ in shape from the four corner arms</td><td>all identical</td></tr></table>`;
+</script></body></html>
