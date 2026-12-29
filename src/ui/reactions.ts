@@ -9,8 +9,8 @@ export interface ReactionItem {
   emoji: EmojiId;
 }
 
-/** How long a reaction stays on screen. */
-export const REACTION_MS = 1500;
+/** How long a reaction stays on screen (its animation is exactly this long: see emojiAnim.ts). */
+export const REACTION_MS = 2000;
 
 const KEY = 'ludo.hideEmoji';
 const listeners = new Set<() => void>();

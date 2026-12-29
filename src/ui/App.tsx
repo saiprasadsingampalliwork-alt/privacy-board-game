@@ -6,8 +6,9 @@ import { PawnIcon } from './Board';
 import { COIN_LABEL, MINUTES } from './coinOptions';
 import { LocalGame } from './LocalGame';
 import { OnlineApp } from './OnlineApp';
+import { EmojiPreview } from './EmojiPreview';
 
-type Screen = { kind: 'home' } | { kind: 'localSetup' } | { kind: 'local'; players: number; coins?: number } | { kind: 'online' };
+type Screen = { kind: 'emojis' } | { kind: 'home' } | { kind: 'localSetup' } | { kind: 'local'; players: number; coins?: number } | { kind: 'online' };
 
 /** An invite link looks like /?room=ABC234. */
 function inviteFromUrl(): string | null {
@@ -18,7 +19,9 @@ function inviteFromUrl(): string | null {
 export function App() {
   const invite = inviteFromUrl();
   // Opening an invite link goes straight to the online join screen.
-  const [screen, setScreen] = useState<Screen>(invite ? { kind: 'online' } : { kind: 'home' });
+  const [screen, setScreen] = useState<Screen>(
+    invite ? { kind: 'online' } : new URLSearchParams(location.search).has('emojis') ? { kind: 'emojis' } : { kind: 'home' },
+  );
   const [autoReveal, setAutoReveal] = useAutoReveal();
   useMenuBlips();
 
@@ -29,6 +32,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      {screen.kind === 'emojis' && <EmojiPreview onExit={home} />}
       {screen.kind === 'home' && <Home onLocal={() => setScreen({ kind: 'localSetup' })} onOnline={() => setScreen({ kind: 'online' })} />}
       {screen.kind === 'localSetup' && (
         <LocalSetup onStart={(players, coins) => setScreen({ kind: 'local', players, coins })} onBack={() => setScreen({ kind: 'home' })} />

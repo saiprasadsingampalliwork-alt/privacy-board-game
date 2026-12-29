@@ -6,7 +6,7 @@ import type { Pause } from '../net/protocol';
 import type { Frame } from '../shared/frame';
 import { EMOJI_IDS, EMOJI_COOLDOWN_MS, type EmojiId } from '../shared/emoji';
 import { Board } from './Board';
-import { EMOJI_LABEL, EmojiIcon } from './emojiArt';
+import { EMOJI_LABEL, EmojiAnimated, EmojiIcon, STILL_FRAME } from './emojiArt';
 import { REACTION_MS, type ReactionItem, useHideEmojis } from './reactions';
 import { RingBoard } from './RingBoard';
 import { Dice } from './Dice';
@@ -126,7 +126,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
     for (const r of reactions) {
       if (heard.current.has(r.id)) continue;
       heard.current.add(r.id);
-      sfx.play('emoji');
+      sfx.play(`emoji:${r.emoji}`);
     }
   }, [reactions]);
 
@@ -463,11 +463,11 @@ function Badge({
           key={r.id}
           className="badgePop"
           aria-hidden
-          initial={{ opacity: 0, y: 6, scale: reduced ? 1 : 0.4 }}
-          animate={reduced ? { opacity: [0, 1, 1, 0] } : { opacity: [0, 1, 1, 0], y: [6, -4, -26], scale: [0.4, 1.15, 1] }}
-          transition={{ duration: REACTION_MS / 1000, ease: 'linear', times: reduced ? [0, 0.1, 0.7, 1] : undefined }}
+          initial={{ opacity: 0, y: 6 }}
+          animate={reduced ? { opacity: [0, 1, 1, 0] } : { opacity: [0, 1, 1, 0], y: [6, -4, -30] }}
+          transition={{ duration: REACTION_MS / 1000, ease: 'linear', times: [0, 0.08, 0.85, 1] }}
         >
-          <EmojiIcon id={r.emoji} size={28} />
+          <EmojiAnimated id={r.emoji} size={52} reduced={reduced} still={STILL_FRAME[r.emoji]} />
         </motion.span>
       ))}
     </div>

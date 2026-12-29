@@ -150,3 +150,11 @@ describe('undoing a turn (third six) leaks nothing', () => {
     expect(obs && obs.kind === 'revert' ? obs.moves : null).toEqual([]);
   });
 });
+
+describe('reaction sounds', () => {
+  it('there is a cue for each of the six emojis', async () => {
+    const { EMOJI_IDS } = await import('../shared/emoji');
+    const src = (await import('node:fs')).readFileSync(new URL('./sound.ts', import.meta.url), 'utf8');
+    for (const id of EMOJI_IDS) expect(src).toContain(`'emoji:${id}'`);
+  });
+});

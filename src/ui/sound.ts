@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { EmojiId } from '../shared/emoji';
 
 /**
  * Sound effects, synthesised with Web Audio (nothing to download).
@@ -7,7 +8,7 @@ import { useSyncExternalStore } from 'react';
  * from a coin, square or roll. Hidden moves, yours seen by others or "no legal move" under the smoke,
  * all use the one fixed `hidden` cue, so what an observer hears says nothing about the move.
  */
-export type Cue = 'dice' | 'diceQuick' | 'blip' | 'hop' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void' | 'win' | 'turn' | 'emoji';
+export type Cue = 'dice' | 'diceQuick' | 'blip' | 'hop' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void' | 'win' | 'turn' | `emoji:${EmojiId}`;
 
 const KEY = 'ludo.muted';
 /** Overall loudness: handheld speakers are small, and this game should stay quiet. */
@@ -46,6 +47,10 @@ class Sfx {
   }
 
   /** Browsers only start audio after a user gesture; call from the first tap or key press. */
+  isRunning() {
+    return this.ctx?.state === 'running';
+  }
+
   unlock() {
     const c = this.context();
     if (c && c.state === 'suspended') void c.resume();
@@ -170,11 +175,64 @@ const SOUNDS: Record<Cue, (v: Voice) => void> = {
     seq(v, notes.map(([f, d]) => [f / 2, d] as [number, number]), 'triangle', 0.08);
   },
   turn: (v) => seq(v, [[659, 0.07], [880, 0.12]], 'square', 0.05),
-  // a tiny soft pop for a reaction
-  emoji: (v) => v.tone('triangle', 520, 880, 0, 0.07, 0.08),
+  // Reactions, each timed to its 16-frame (2 s) animation: one frame is 125 ms.
+  // laugh: "ha-ha" blips as the mouth opens (frames 0, 4, 8, 12)
+  'emoji:laugh': (v) => {
+    [0, 0.5, 1, 1.5].forEach((t, i) => {
+      const f = 760 - i * 70;
+      v.tone('square', f, f * 0.8, t, 0.1, 0.1);
+      v.tone('square', f * 0.9, f * 0.7, t + 0.14, 0.1, 0.09);
+    });
+  },
+  // cool: a smooth two-note riff as the shades land and the glint shines
+  'emoji:cool': (v) => {
+    v.tone('triangle', 196, 208, 0.4, 0.55, 0.2);
+    v.tone('triangle', 262, 277, 1.0, 0.85, 0.22);
+    v.tone('square', 1568, 0, 1.02, 0.09, 0.04);
+  },
+  // angry: a low buzz that grows as the face reddens, with a hiss for the steam
+  'emoji:angry': (v) => {
+    for (let i = 0; i < 31; i++) v.tone('sawtooth', 60 + i * 1.5, 0, i * 0.06, 0.07, 0.09);
+    v.noise(0.4, 1.4, 0.04, 'lowpass', 1400, 300);
+  },
+  // cry: a long falling tone that wobbles
+  'emoji:cry': (v) => {
+    for (let i = 0; i < 15; i++) {
+      const f = 720 * 0.92 ** i;
+      const up = i % 2 === 0;
+      v.tone('triangle', f * (up ? 0.93 : 1.08), f * (up ? 1.08 : 0.93), i * 0.12, 0.14, 0.16);
+    }
+  },
+  // shocked: a quick rising zap as it jumps, then a high blip for the "!"
+  'emoji:shocked': (v) => {
+    v.tone('square', 180, 2000, 0.25, 0.22, 0.07);
+    v.noise(0.25, 0.12, 0.05, 'highpass', 3000, 0);
+    v.tone('square', 1320, 0, 0.5, 0.09, 0.06);
+  },
+  // clap: three claps in time with the hands (frames 2, 5, 8)
+  'emoji:clap': (v) => {
+    for (const t of [0.25, 0.625, 1.0]) {
+      v.noise(t, 0.07, 0.14, 'bandpass', 1800, 0, 1.2);
+      v.tone('square', 170, 80, t, 0.05, 0.07);
+    }
+  },
 };
 
 export const sfx = new Sfx();
+
+/**
+ * Browsers keep audio silent until the person has tapped the page. Listen for the first tap or key press
+ * anywhere, on any screen (menu, lobby, game), and unlock then; stop listening once audio is running.
+ * Sounds from other players' reactions then play without another tap.
+ */
+if (typeof window !== 'undefined') {
+  const events = ['pointerdown', 'touchend', 'keydown', 'click'] as const;
+  const go = () => {
+    sfx.unlock();
+    if (sfx.isRunning()) events.forEach((e) => window.removeEventListener(e, go, true));
+  };
+  events.forEach((e) => window.addEventListener(e, go, true));
+}
 
 export function useMuted(): [boolean, (v: boolean) => void] {
   const muted = useSyncExternalStore(sfx.subscribe, sfx.getMuted, () => false);

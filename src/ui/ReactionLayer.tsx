@@ -1,17 +1,20 @@
-import { motion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import type { Seat } from '../engine';
-import { EmojiPixels } from './emojiArt';
-import { CREAM, INK } from './palette';
+import { ANIM_MS } from './emojiAnim';
+import { CANVAS } from './emojiAnim';
+import { EmojiFramePixels, frameFor, useElapsed } from './emojiArt';
 import type { Pt } from './geometry';
-import { pointVisible, REACTION_MS, type ReactionItem } from './reactions';
+import { CREAM, INK } from './palette';
+import { pointVisible, type ReactionItem } from './reactions';
 
-const SIZE = 1.5; // cells
+/** Size of the emoji on the board, in cells. Big enough to read across a table. */
+export const SIZE = 3;
 
 /**
- * Reactions pop out of the sender's yard, float up and fade in about 1.5 seconds. Drawn on top of the
- * board but never catches a tap (pointer-events none), and never moves the page. If the yard is not on
- * screen (a phone scrolled to the other end), `onOffscreen` tells the screen to show it on the badge.
+ * Reactions pop out of the sender's yard, play their own 2-second pixel animation while floating up, and
+ * fade at the end. Drawn on top of the board but never catch a tap (pointer-events none), never move the
+ * page. If the yard is not on screen (a phone scrolled to the other end), `onOffscreen` tells the screen
+ * to show it on the badge too.
  */
 export function ReactionLayer({
   reactions,
@@ -33,6 +36,8 @@ export function ReactionLayer({
   );
 }
 
+const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
+
 function Floating({ item, at, reduced, onOffscreen }: { item: ReactionItem; at: Pt; reduced: boolean; onOffscreen: (id: number) => void }) {
   const probe = useRef<SVGRectElement>(null);
   useEffect(() => {
@@ -42,27 +47,25 @@ function Floating({ item, at, reduced, onOffscreen }: { item: ReactionItem; at: 
     const tray = document.querySelector('.tray')?.getBoundingClientRect().top ?? null;
     if (!pointVisible(b.left + b.width / 2, b.top + b.height / 2, window.innerHeight, window.innerWidth, tray)) onOffscreen(item.id);
   }, [item.id, onOffscreen]);
-  const d = REACTION_MS / 1000;
+
+  const ms = useElapsed(reduced);
+  const t = ms / ANIM_MS;
+  // pop out of the yard in the first 0.2 s, then float up about three cells
+  const pop = reduced ? 1 : t < 0.1 ? 0.4 + 0.75 * (t / 0.1) : t < 0.2 ? 1.15 - 0.15 * ((t - 0.1) / 0.1) : 1;
+  const rise = reduced ? 0 : 3.4 * easeOut(Math.min(1, t));
+  const fade = t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.15) : 1;
+  const half = SIZE / 2;
   return (
-    <g transform={`translate(${at[0]} ${at[1]})`}>
+    <g transform={`translate(${at[0]} ${at[1] - rise})`} opacity={fade}>
       <rect ref={probe} x={-0.1} y={-0.1} width={0.2} height={0.2} fill="none" />
-      <motion.g
-        initial={{ y: 0.4, scale: reduced ? 1 : 0.3, opacity: 0 }}
-        animate={
-          reduced
-            ? { y: 0, scale: 1, opacity: [0, 1, 1, 0] }
-            : { y: [0.4, -0.2, -2.6], scale: [0.3, 1.15, 1], opacity: [0, 1, 1, 0] }
-        }
-        transition={{ duration: d, times: reduced ? [0, 0.1, 0.7, 1] : [0, 0.15, 1], ease: 'linear', ...(reduced ? {} : { opacity: { duration: d, times: [0, 0.1, 0.7, 1] } }) }}
-        style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
-      >
+      <g transform={`scale(${pop})`}>
         {/* a cream tile with a dark border, so it reads on any yard colour */}
-        <rect x={-SIZE / 2 - 0.3} y={-SIZE / 2 - 0.3} width={SIZE + 0.6} height={SIZE + 0.6} fill={INK} shapeRendering="crispEdges" />
-        <rect x={-SIZE / 2 - 0.2} y={-SIZE / 2 - 0.2} width={SIZE + 0.4} height={SIZE + 0.4} fill={CREAM} shapeRendering="crispEdges" />
-        <g transform={`translate(${-SIZE / 2} ${-SIZE / 2}) scale(${SIZE / 12})`}>
-          <EmojiPixels id={item.emoji} />
+        <rect x={-half - 0.3} y={-half - 0.3} width={SIZE + 0.6} height={SIZE + 0.6} fill={INK} shapeRendering="crispEdges" />
+        <rect x={-half - 0.2} y={-half - 0.2} width={SIZE + 0.4} height={SIZE + 0.4} fill={CREAM} shapeRendering="crispEdges" />
+        <g transform={`translate(${-half} ${-half}) scale(${SIZE / CANVAS})`}>
+          <EmojiFramePixels id={item.emoji} frame={frameFor(item.emoji, ms, reduced)} />
         </g>
-      </motion.g>
+      </g>
     </g>
   );
 }
