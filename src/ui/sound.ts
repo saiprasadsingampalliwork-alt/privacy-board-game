@@ -156,8 +156,9 @@ const SOUNDS: Record<Cue, (v: Voice) => void> = {
   kill: (v) => seq(v, [[784, 0.07], [659, 0.07], [523, 0.07], [262, 0.2]], 'square', 0.06),
   // pixel dissolve: a falling tune over a soft fading hiss
   smoke: (v) => {
-    seq(v, [[988, 0.11], [784, 0.11], [659, 0.11], [523, 0.11], [392, 0.11], [330, 0.11], [262, 0.2]], 'triangle', 0.13);
-    v.noise(0, 0.9, 0.04, 'lowpass', 1800, 200);
+    // falling tune, one note per few rows of the crumble, about a second in all
+    seq(v, [[988, 0.13], [784, 0.13], [659, 0.13], [523, 0.13], [392, 0.13], [330, 0.13], [262, 0.2]], 'triangle', 0.13);
+    v.noise(0, 0.95, 0.035, 'lowpass', 1800, 200);
   },
   token: (v) => seq(v, [[523, 0.07], [784, 0.14]], 'square', 0.055),
   noMove: (v) => seq(v, [[330, 0.1], [247, 0.16]], 'triangle', 0.14),

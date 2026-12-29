@@ -380,6 +380,8 @@ function Badge({
   const isTurn = view.players[view.current]!.seat === seat;
   const offline = online?.offline.includes(seat) ?? false;
   const name = nameOf(seat);
+  // The countdown waits while another player is hidden: nobody can go private then.
+  const paused = view.privacy !== null && view.privacy.seat !== seat;
   return (
     <div style={{ ['--a-line' as string]: SEAT_COLORS[seat] }} className={`badge s${seat}${isTurn ? ' turn' : ''}${notice?.seat === seat ? ' beat' : ''}${offline ? ' off' : ''}`}>
       <span className="avatar" style={{ ['--a' as string]: SEAT_COLORS[seat] }} aria-hidden />
@@ -399,9 +401,11 @@ function Badge({
               animate={{ scale: 1 }}
               exit={{ scale: 0, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 500, damping: 12 }}
-              title="Privacy token"
+              title={`Privacy token: ${p.tokenTurns} of your turns left to use it${paused ? ' (on hold while another player is hidden)' : ''}`}
+              aria-label={`Privacy token, ${p.tokenTurns} turns left`}
+              style={paused ? { opacity: 0.6 } : undefined}
             >
-              ★
+              ★ {p.tokenTurns}
             </motion.span>
           )}
         </AnimatePresence>

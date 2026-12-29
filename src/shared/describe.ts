@@ -26,6 +26,8 @@ export function describeEvent(e: ViewEvent): string | null {
       return `${n(e.seat)} killed a ${n(e.victim)} coin`;
     case 'tokenEarned':
       return `${n(e.seat)} earned a privacy token`;
+    case 'tokenExpired':
+      return `${n(e.seat)}'s privacy token expired`;
     case 'finished':
       return `${n(e.seat)} got a coin home`;
     case 'privacyActivated':

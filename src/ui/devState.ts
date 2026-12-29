@@ -16,6 +16,8 @@ export interface DevSnapshot {
 export interface DevPatch {
   coins?: Partial<Record<Seat, number[]>>;
   tokens?: Partial<Record<Seat, boolean>>;
+  /** Turns left on a token being given (default 3). */
+  tokenTurns?: Partial<Record<Seat, number>>;
   privacy?: { seat: Seat; turnsLeft: number; exposed: boolean } | null;
   turn?: Seat;
 }
@@ -46,7 +48,14 @@ export function applyDevPatch(prev: GameState, patch: DevPatch): DevResult {
   }
   for (const [seatKey, has] of Object.entries(patch.tokens ?? {})) {
     const p = s.players.find((x) => x.seat === Number(seatKey));
-    if (p && has !== undefined) p.hasToken = has;
+    if (p && has !== undefined) {
+      p.hasToken = has;
+      p.tokenTurns = has ? p.tokenTurns || 3 : 0;
+    }
+  }
+  for (const [seatKey, n] of Object.entries(patch.tokenTurns ?? {})) {
+    const p = s.players.find((x) => x.seat === Number(seatKey));
+    if (p?.hasToken && n !== undefined) p.tokenTurns = n;
   }
   if (patch.privacy !== undefined) {
     if (patch.privacy === null) s.privacy = null;
@@ -132,6 +141,12 @@ export const PRESETS: Preset[] = [
     hint: 'Red holds a token and has a coin out: "Go private" is available.',
     patch: { coins: { 0: [5, -1, -1, -1], 2: [20, -1, -1, -1] }, tokens: { 0: true, 2: false }, privacy: null, turn: 0 },
     rolls: [3, 3, 3],
+  },
+  {
+    label: 'Token expires soon',
+    hint: 'Red holds a token with 1 turn left. Roll without going private and watch the token expire.',
+    patch: { coins: { 0: [5, -1, -1, -1], 2: [20, -1, -1, -1] }, tokens: { 0: true, 2: false }, tokenTurns: { 0: 1 }, privacy: null, turn: 0 },
+    rolls: [3, 3],
   },
   {
     label: 'Expires next turn',

@@ -114,13 +114,15 @@ interface SpriteProps {
   onTrack: boolean;
   /** Finished pawns are drawn smaller so the four fit in the centre. */
   finished: boolean;
+  /** Going private right now: glow, then crumble into pixels. Only ever set for pawns already on screen. */
+  crumbling: boolean;
   reduced: boolean;
   registry: Map<string, SpriteMotion>;
   onMove: () => void;
 }
 
 /** A glossy pawn. Mount/unmount fades it (the privacy fade); position changes glide. */
-function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, reduced, registry, onMove }: SpriteProps) {
+function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, crumbling, reduced, registry, onMove }: SpriteProps) {
   const x = useMotionValue(target[0]);
   const y = useMotionValue(target[1]);
   const lift = useMotionValue(0);
@@ -165,8 +167,13 @@ function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, 
             <rect x="-0.47" y="-0.47" width="0.94" height="0.94" stroke={CREAM} strokeWidth="0.06" />
           </g>
         )}
+        {crumbling && <Glow color={t.light} />}
         <motion.g style={{ y: lift }}>
-          <use href={`#pawn${seat}`} transform={`scale(${finished ? PAWN_SCALE * 0.65 : PAWN_SCALE})`} />
+          {crumbling ? (
+            <Crumble seat={seat} />
+          ) : (
+            <use href={`#pawn${seat}`} transform={`scale(${finished ? PAWN_SCALE * 0.65 : PAWN_SCALE})`} />
+          )}
         </motion.g>
         {movable && <rect x="-0.65" y="-0.65" width="1.3" height="1.3" fill="transparent" />}
         {revealedHidden && !reduced && <Wisps color={t.light} />}
@@ -220,28 +227,47 @@ function Burst({ pt, color, reduced }: { pt: Pt; color: string; reduced: boolean
   );
 }
 
-/** Going private: the pawns everyone has already seen dissolve into rising pixels. */
-function Smoke({ pts, color, reduced }: { pts: Pt[]; color: string; reduced: boolean }) {
-  if (reduced) return null;
+/** Soft glow behind a pawn that is going private: three stepped squares that fade in and out. */
+function Glow({ color }: { color: string }) {
   return (
     <g pointerEvents="none" shapeRendering="crispEdges">
-      {pts.flatMap((p, k) =>
-        Array.from({ length: 9 }, (_, i) => {
-          const gx = (i % 3) - 1;
-          const gy = Math.floor(i / 3) - 1;
-          return (
-            <motion.rect
-              key={`${k}-${i}`}
-              width="0.14"
-              height="0.14"
-              fill={i % 2 ? color : CREAM}
-              initial={{ x: p[0] + gx * 0.22 - 0.07, y: p[1] + gy * 0.25 - 0.07, opacity: 0.9 }}
-              animate={{ x: p[0] + gx * 0.4 - 0.07, y: p[1] + gy * 0.25 - 0.9 - (i % 3) * 0.12, opacity: 0 }}
-              transition={{ duration: 0.95, delay: (i % 3) * 0.08, ease: stepped(5) }}
-            />
-          );
-        }),
-      )}
+      {[[1.5, 0.1], [1.1, 0.14], [0.72, 0.2]].map(([size, peak], i) => (
+        <motion.rect
+          key={i}
+          x={-size! / 2}
+          y={-size! / 2 - 0.05}
+          width={size}
+          height={size}
+          fill={color}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, peak!, peak!, 0] }}
+          transition={{ duration: 1, times: [0, 0.25, 0.7, 1], ease: 'linear' }}
+        />
+      ))}
+    </g>
+  );
+}
+
+/** The pawn drawn pixel by pixel, crumbling away from the top row down. About one second in all. */
+function Crumble({ seat }: { seat: Seat }) {
+  const pieces = pawnRects(seat).flatMap((r) => {
+    const row = Math.round((r.y + 5.5 * PX) / PX);
+    return Array.from({ length: Math.round(r.w / PX) }, (_, k) => ({ x: r.x + k * PX, y: r.y, fill: r.fill, row, k }));
+  });
+  return (
+    <g transform={`scale(${PAWN_SCALE})`} pointerEvents="none" shapeRendering="crispEdges">
+      {pieces.map((p, i) => (
+        <motion.rect
+          key={i}
+          x={p.x}
+          width={PX}
+          height={PX}
+          fill={p.fill}
+          initial={{ y: p.y, opacity: 1 }}
+          animate={{ y: p.y + 0.18 + ((p.k * 3 + p.row) % 4) * 0.08, opacity: 0 }}
+          transition={{ duration: 0.4, delay: p.row * 0.055, ease: stepped(4) }}
+        />
+      ))}
     </g>
   );
 }
@@ -266,7 +292,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
   const registry = useRef(new Map<string, SpriteMotion>()).current;
   const [raised, setRaised] = useState<string | null>(null);
   const [bursts, setBursts] = useState<{ id: number; pt: Pt; color: string }[]>([]);
-  const [smokes, setSmokes] = useState<{ id: number; pts: Pt[]; seat: Seat }[]>([]);
+  const [going, setGoing] = useState<{ id: number; seat: Seat } | null>(null);
     const burstId = useRef(0);
 
   useImperativeHandle(
@@ -320,15 +346,12 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
         setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 1000);
       },
       smoke(seat) {
-        // Only pawns that are already drawn (so already seen by everyone) get smoke.
-        const pts: Pt[] = [];
-        registry.forEach((s) => {
-          if (s.seat === seat && s.onTrack) pts.push(s.target);
-        });
-        if (!pts.length) return;
+        // Only pawns that are already drawn (so already seen by everyone) take part: the sprites exist
+        // only for coins in the view. With reduced motion there is no glow, dim or crumble.
+        if (reduced) return;
         const id = ++burstId.current;
-        setSmokes((l) => [...l, { id, pts, seat }]);
-        setTimeout(() => setSmokes((l) => l.filter((x) => x.id !== id)), 1500);
+        setGoing({ id, seat });
+        setTimeout(() => setGoing((g) => (g?.id === id ? null : g)), 1600);
       },
     }),
     [registry, reduced],
@@ -404,6 +427,21 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
         <polygon points="6,9 9,9 7.5,7.5" fill={TONES[3].main} />
       </g>
 
+      {going && (
+        <motion.rect
+          key={going.id}
+          x="-0.15"
+          y="-0.15"
+          width="15.3"
+          height="15.3"
+          fill={INK}
+          pointerEvents="none"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, 0.3, 0.3, 0] }}
+          transition={{ duration: 1, times: [0, 0.25, 0.7, 1], ease: 'linear' }}
+        />
+      )}
+
       <AnimatePresence>
         {ordered.map((d) => {
           const id = `${d.seat}-${d.coin}`;
@@ -417,6 +455,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
               revealedHidden={peeking && d.seat === hiddenSeat && d.progress >= 0 && d.progress < 56}
               onTrack={d.progress >= 0 && d.progress < 56}
               finished={d.progress === 56}
+              crumbling={going !== null && going.seat === d.seat && d.progress >= 0 && d.progress < 56}
               reduced={reduced}
               registry={registry}
               onMove={() => onMove(d.coin)}
@@ -425,9 +464,6 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
         })}
       </AnimatePresence>
 
-      {smokes.map((s) => (
-        <Smoke key={s.id} pts={s.pts} color={TONES[s.seat].light} reduced={reduced} />
-      ))}
       {bursts.map((b) => (
         <Burst key={b.id} pt={b.pt} color={b.color} reduced={reduced} />
       ))}

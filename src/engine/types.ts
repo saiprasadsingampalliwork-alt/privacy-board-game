@@ -18,6 +18,8 @@ export interface PlayerState {
   seat: Seat;
   coins: number[];
   hasToken: boolean;
+  /** Own turns left to activate the token (3 when earned or renewed, 0 with no token). */
+  tokenTurns: number;
 }
 
 export interface PrivacyState {
@@ -53,6 +55,10 @@ export interface TurnStart {
   coins: { seat: Seat; coins: number[] }[];
   /** The mover earned a privacy token during this turn. */
   tokenEarned: boolean;
+  /** The mover's token and its countdown as they stood at the first roll. */
+  tokenBefore: { hasToken: boolean; tokenTurns: number };
+  /** Another player was hidden at the first roll, so the mover could not have activated this turn. */
+  othersHidden: boolean;
   /** Privacy that ended by itself this turn because no coins were left on the track (as it stood). */
   endedPrivacy: PrivacyState | null;
 }
@@ -119,6 +125,8 @@ export type GameEvent =
       square: number;
     }
   | { type: 'tokenEarned'; seat: Seat }
+  /** The token was not activated within its 3 turns. */
+  | { type: 'tokenExpired'; seat: Seat }
   | { type: 'finished'; seat: Seat; coin: number }
   | { type: 'won'; seat: Seat };
 

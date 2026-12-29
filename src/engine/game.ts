@@ -13,6 +13,8 @@ import {
 } from './types';
 
 export const PRIVACY_TURNS = 3;
+/** Own turns a privacy token stays usable after the turn it was earned in. */
+export const TOKEN_TURNS = 3;
 
 export function createGame(playerCount: number): GameState {
   const seats = seatsFor(playerCount);
@@ -21,6 +23,7 @@ export function createGame(playerCount: number): GameState {
       seat,
       coins: Array<number>(COINS_PER_PLAYER).fill(BASE),
       hasToken: false,
+      tokenTurns: 0,
     })),
     current: 0,
     phase: 'awaitRoll',
@@ -121,6 +124,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
     case 'ACTIVATE_PRIVACY': {
       if (!canActivatePrivacy(s)) return fail('Privacy cannot be activated now');
       me.hasToken = false;
+      me.tokenTurns = 0;
       s.privacy = { seat: me.seat, turnsLeft: PRIVACY_TURNS, exposed: false };
       events.push({ type: 'privacyActivated', seat: me.seat });
       return { ok: true, state: s, events };
@@ -144,7 +148,13 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
       const v = action.value;
       if (!Number.isInteger(v) || v < 1 || v > 6) return fail('Dice value must be 1–6');
       if (s.rollsThisTurn === 0) {
-        s.turnStart = { coins: s.players.map((p) => ({ seat: p.seat, coins: [...p.coins] })), tokenEarned: false, endedPrivacy: null };
+        s.turnStart = {
+          coins: s.players.map((p) => ({ seat: p.seat, coins: [...p.coins] })),
+          tokenEarned: false,
+          tokenBefore: { hasToken: me.hasToken, tokenTurns: me.tokenTurns },
+          othersHidden: s.privacy !== null && s.privacy.seat !== me.seat,
+          endedPrivacy: null,
+        };
       }
       s.rollsThisTurn++;
       events.push({ type: 'rolled', seat: me.seat, value: v });
@@ -221,10 +231,14 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
             s.privacy!.exposed = true;
             events.push({ type: 'privacyExposed', seat: me.seat });
           }
-        } else if (!me.hasToken) {
-          me.hasToken = true;
-          if (s.turnStart) s.turnStart.tokenEarned = true;
-          events.push({ type: 'tokenEarned', seat: me.seat });
+        } else {
+          // A kill earns a token, or renews the one held back to 3 turns. Never more than one.
+          if (!me.hasToken) {
+            me.hasToken = true;
+            events.push({ type: 'tokenEarned', seat: me.seat });
+          }
+          me.tokenTurns = TOKEN_TURNS;
+          if (s.turnStart) s.turnStart.tokenEarned = true; // the turn it is earned or renewed in does not count
         }
       }
 
@@ -307,8 +321,24 @@ export function removePlayer(prev: GameState, seat: Seat): ReduceResult {
 
 /** Ends the current turn, ticks the privacy clock, and starts the next player's turn. */
 function endTurn(s: GameState, events: GameEvent[]): void {
-  const ending = currentPlayer(s).seat;
+  const ender = currentPlayer(s);
+  const ending = ender.seat;
   events.push({ type: 'turnEnded', seat: ending });
+
+  // Token countdown: every own turn counts (skipped ones too), except the turn the token was earned
+  // or renewed in, and turns where another player was hidden (nobody can activate then).
+  if (ender.hasToken) {
+    const paused = s.turnStart ? s.turnStart.othersHidden : s.privacy !== null && s.privacy.seat !== ending;
+    const fresh = s.turnStart?.tokenEarned ?? false;
+    if (!paused && !fresh) {
+      ender.tokenTurns--;
+      if (ender.tokenTurns <= 0) {
+        ender.hasToken = false;
+        ender.tokenTurns = 0;
+        events.push({ type: 'tokenExpired', seat: ending });
+      }
+    }
+  }
 
   if (s.privacy && s.privacy.seat === ending) {
     s.privacy.turnsLeft--;
@@ -362,11 +392,12 @@ function rollBackTurn(s: GameState, events: GameEvent[]): void {
         p.coins[coin] = to;
       });
     }
+    // The token and its countdown go back to how they stood at the first roll. The turn still counts.
     const me = currentPlayer(s);
-    if (start.tokenEarned && me.hasToken) {
-      me.hasToken = false;
-      tokenLost = true;
-    }
+    tokenLost = me.hasToken && !start.tokenBefore.hasToken;
+    me.hasToken = start.tokenBefore.hasToken;
+    me.tokenTurns = start.tokenBefore.tokenTurns;
+    start.tokenEarned = false;
   }
   events.push({ type: 'turnRolledBack', seat: currentPlayer(s).seat, restores, tokenLost });
 }

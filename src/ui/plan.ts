@@ -11,7 +11,7 @@ export const TIMING = {
   /** Every hidden move or hidden "no move" lasts exactly this long. */
   hiddenBeatMs: 700,
   burstMs: 650,
-  smokeMs: 900,
+  smokeMs: 1000,
   noticeMs: 600,
   revertMs: 700,
   settle: { privacy: 600, kill: 400, finish: 350 },

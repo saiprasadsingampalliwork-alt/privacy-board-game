@@ -25,7 +25,7 @@ Status: **Draft, awaiting approval.** Items marked *(assumption)* are my own def
 When the third six of a turn is rolled, everything that happened earlier in that turn is undone:
 - Coins moved in that turn return to where they stood when the turn began, and coins brought out of base go back to base.
 - Coins killed in that turn come back to the squares they were killed on.
-- A privacy token earned in that turn is taken away. A token spent to go private at the start of the turn stays spent.
+- A privacy token earned in that turn is taken away, and one renewed that turn gets its old countdown back (see Token expiry). A token spent to go private at the start of the turn stays spent.
 - Privacy is not undone. If the player went private or cancelled before rolling, that stays. Privacy that ended during the turn only because no coins were left on the track comes back, with the same turns left; if that turn was its last one, it expires as usual when the turn ends. A manual cancel stays cancelled. The turn still counts as one of the hidden player's own turns on the privacy clock.
 - If a move on an earlier six already won the game, the win stands: the game is over and there is no third roll.
 - Everyone sees the undo happen, but other players are never shown where hidden coins return to. Only the hidden player sees their own coins slide back.
@@ -34,7 +34,7 @@ When the third six of a turn is rolled, everything that happened earlier in that
 
 ### Token
 - A player **earns a privacy token** by killing an opponent's coin, but only if they are not currently hidden.
-- A player holds at most **1** token. A kill made while holding one earns nothing extra.
+- A player holds at most **1** token. A kill made while holding one earns nothing extra, but renews its countdown.
 - Killing a coin that was hidden also earns a token, as long as the killer is not hidden.
 - **Kills made while hidden earn no token.**
 
@@ -49,6 +49,15 @@ When the third six of a turn is rolled, everything that happened earlier in that
 - Coins in base and coins already home are always visible.
 - **Dice rolls stay visible.** Everyone sees every roll and the roll count.
 - Everyone can see that a player is hidden, how many coins they have in base, and how many turns of privacy remain.
+
+### Token expiry
+- A token must be **activated within its owner's next 3 turns**, or it expires.
+- The turn the token was earned in does not count. Extra rolls from sixes are part of one turn, not new turns.
+- A skipped turn (an away player) counts.
+- The countdown **pauses while another player is hidden**, since nobody can go private then. It carries on once that player's privacy ends.
+- A new kill (while not hidden) **resets the countdown to 3**. A player never holds more than one token.
+- Each player's badge shows the turns left next to the token, and everyone can see it.
+- **Third six:** the token and its countdown go back to how they stood at the start of that turn, but the turn still counts. If it was the last turn, the token expires as usual.
 
 ### Duration
 - Privacy lasts **3 of the hidden player's own turns, including the activation turn.** It ends when their 3rd turn ends.

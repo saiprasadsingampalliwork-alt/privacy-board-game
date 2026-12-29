@@ -6,6 +6,8 @@ export interface ViewPlayer {
   /** Progress per coin, or 'hidden' for a concealed coin on the track. */
   coins: (number | 'hidden')[];
   hasToken: boolean;
+  /** Own turns left to activate the token (0 without one). Public, like the token itself. */
+  tokenTurns: number;
 }
 
 /** What a given viewer is allowed to know. Contains no hidden coin positions. */
@@ -38,6 +40,7 @@ export function visibleStateFor(state: GameState, viewer: Seat | null): ViewStat
       return {
         seat: p.seat,
         hasToken: p.hasToken,
+        tokenTurns: p.tokenTurns,
         coins: p.coins.map((c) => (mask && c > -1 && c < 56 ? 'hidden' : c)),
       };
     }),

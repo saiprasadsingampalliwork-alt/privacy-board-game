@@ -17,6 +17,7 @@ export function make(opts: MakeOpts = {}): GameState {
     const c = opts.coins?.[p.seat];
     if (c) p.coins = [...c, -1, -1, -1, -1].slice(0, 4);
     p.hasToken = opts.tokens?.includes(p.seat) ?? false;
+    p.tokenTurns = p.hasToken ? 3 : 0;
   }
   if (opts.turn !== undefined) s.current = s.players.findIndex((p) => p.seat === opts.turn);
   s.privacy = opts.privacy ?? null;
