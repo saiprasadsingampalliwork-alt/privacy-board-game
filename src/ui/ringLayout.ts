@@ -7,7 +7,9 @@ import { RING6 } from '../engine';
  *
  * Three arms point up and three point down, all identical, three squares long. The loop runs along the
  * band between them (rows 4 and 6), and short caps at both ends of the band turn it round. Each seat's
- * yard is the 4x4 block next to its arm on the side its coins arrive from.
+ * yard is the 4x4 block on the departure side of its arm, directly beside its start square. Top row, left to
+ * right: arm, yard, arm, yard, arm, yard. Bottom row: yard, arm, yard, arm, yard, arm. Every yard is flush
+ * with the top or bottom edge, and the board is 22 wide by 11 tall.
  */
 export type Cell = readonly [col: number, row: number];
 
@@ -15,7 +17,7 @@ export const RING_COLS = 22;
 export const RING_ROWS = 11;
 
 /** Left column of each arm (arms are 3 wide), by position clockwise: top left to right, then bottom right to left. */
-const ARM_LEFT = [4, 11, 18, 15, 8, 1] as const;
+const ARM_LEFT = [1, 8, 15, 18, 11, 4] as const;
 const TOP = [0, 1, 2] as const;
 
 export interface RingArm {
@@ -39,8 +41,8 @@ export interface RingArm {
 export const RING_ARMS: readonly RingArm[] = ARM_LEFT.map((left, position): RingArm => {
   const up = (TOP as readonly number[]).includes(position);
   return up
-    ? { position, up, arrCol: left, depCol: left + 2, midCol: left + 1, baseRow: 4, tipRow: 1, startRow: 2, yard: [left - 4, 0] }
-    : { position, up, arrCol: left + 2, depCol: left, midCol: left + 1, baseRow: 6, tipRow: 9, startRow: 8, yard: [left + 3, 7] };
+    ? { position, up, arrCol: left, depCol: left + 2, midCol: left + 1, baseRow: 4, tipRow: 1, startRow: 2, yard: [left + 3, 0] }
+    : { position, up, arrCol: left + 2, depCol: left, midCol: left + 1, baseRow: 6, tipRow: 9, startRow: 8, yard: [left - 4, 7] };
 });
 
 function buildLoop(): Cell[] {
@@ -54,13 +56,13 @@ function buildLoop(): Cell[] {
     for (let r = a.startRow; r !== a.baseRow + dir; r += dir) push(a.depCol, r);
     // along the band to the next arm's arrival lane (the four squares between arms, or the end cap)
     if (p === 2) {
-      push(a.depCol, 5);
-      push(a.depCol, 6);
-      for (let c = a.depCol - 1; c > next.arrCol; c--) push(c, 6);
+      // right end: along the top band under the last yard, then down the board's right-hand column
+      for (let c = a.depCol + 1; c <= next.arrCol; c++) push(c, 4);
+      push(next.arrCol, 5);
     } else if (p === 5) {
-      push(a.depCol, 5);
-      push(a.depCol, 4);
-      for (let c = a.depCol + 1; c < next.arrCol; c++) push(c, 4);
+      // left end: along the bottom band above the last yard, then up the board's left-hand column
+      for (let c = a.depCol - 1; c >= next.arrCol; c--) push(c, 6);
+      push(next.arrCol, 5);
     } else {
       const east = a.up;
       for (let k = 1; k <= 4; k++) push(a.depCol + (east ? k : -k), a.baseRow);

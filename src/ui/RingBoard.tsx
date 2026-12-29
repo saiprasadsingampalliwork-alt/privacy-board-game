@@ -6,7 +6,7 @@ import type { Pt } from './geometry';
 import { SEAT_COLORS } from './geometry';
 import { CREAM, INK, TONES } from './palette';
 import { ringCoinPoint, ringSize, ringSquarePoint, turn } from './ringGeometry';
-import { RING_ARMS, RING_HOME, RING_LOOP, RING_ROWS } from './ringLayout';
+import { RING_ARMS, RING_COLS, RING_HOME, RING_LOOP, RING_ROWS } from './ringLayout';
 import { sfx } from './sound';
 import type { BoardApi } from './useDirector';
 
@@ -155,6 +155,8 @@ export function RingBoard({
       <rect x={-pad} y={-pad} width={W + 2 * pad} height={H + 2 * pad} fill={INK} />
 
       <g transform={portrait ? `rotate(90) translate(0 ${-RING_ROWS})` : undefined}>
+        <rect x={0} y={0} width={RING_COLS} height={RING_ROWS} fill="#241c15" />
+        <rect x={0.06} y={0.06} width={RING_COLS - 0.12} height={RING_ROWS - 0.12} fill="none" stroke={CREAM} strokeWidth="0.12" />
         {RING_ARMS.map((a, p) => {
           const seat = SEATS[p]!;
           const t = TONES[seat];
@@ -177,12 +179,10 @@ export function RingBoard({
 
         {RING_LOOP.map(([c, r], i) => {
           const isStart = startIdx.has(i);
-          const next = RING_LOOP[(i + 1) % T]!;
           return (
             <g key={`t${i}`}>
               <rect x={c} y={r} width="1" height="1" fill={isStart ? TONES[seatAtStart(i)].main : CREAM} stroke={INK} strokeWidth="0.08" />
               {starIdx.has(i) && <Plus cx={c + 0.5} cy={r + 0.5} fill={INK} />}
-              {isStart && <Arrow cell={[c, r]} dx={next[0] - c} dy={next[1] - r} fill={CREAM} />}
             </g>
           );
         })}

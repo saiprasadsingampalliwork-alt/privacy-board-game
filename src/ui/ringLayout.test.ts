@@ -65,10 +65,10 @@ describe('ring layout matches the ring rules', () => {
     RING_ARMS.forEach((_, p) => expect(at(p, 8)[0]).toBe(RING_ARMS[(p + 1) % 6]!.arrCol));
   });
 
-  it('gives every seat a clear 4x4 yard beside its arm, away from the track', () => {
+  it('gives every seat a clear 4x4 yard, flush with the board edge, and its start square touches its own yard', () => {
     const blocked = new Set([...RING_LOOP.map(key), ...RING_HOME.flat().map(key)]);
     const taken = new Set<string>();
-    RING_ARMS.forEach((a) => {
+    RING_ARMS.forEach((a, p) => {
       const cells: Cell[] = [];
       for (let dc = 0; dc < RING_YARD_SIZE; dc++) for (let dr = 0; dr < RING_YARD_SIZE; dr++) cells.push([a.yard[0] + dc, a.yard[1] + dr]);
       for (const c of cells) {
@@ -77,10 +77,28 @@ describe('ring layout matches the ring rules', () => {
         expect(taken.has(key(c))).toBe(false);
         taken.add(key(c));
       }
-      // beside its own arm: some yard square touches a square of the arm's arrival lane
-      const arm = RING_LOOP.filter((c) => c[0] === a.arrCol && (a.up ? c[1] < 4 : c[1] > 6));
-      expect(cells.some((y) => arm.some((c) => near(y, c)))).toBe(true);
+      // clean outline: every yard sits flush against the top edge (top arms) or the bottom edge (bottom arms)
+      expect(a.up ? a.yard[1] : a.yard[1] + RING_YARD_SIZE).toBe(a.up ? 0 : RING_ROWS);
+      // the seat's start square shares an edge with its own yard...
+      const start = RING_LOOP[p * 13]!;
+      expect(cells.some((y) => near(y, start)), `seat position ${p} start touches its yard`).toBe(true);
+      // ...and with no other seat's yard
+      RING_ARMS.forEach((o, q) => {
+        if (q === p) return;
+        for (let dc = 0; dc < RING_YARD_SIZE; dc++) for (let dr = 0; dr < RING_YARD_SIZE; dr++) {
+          expect(near([o.yard[0] + dc, o.yard[1] + dr], start)).toBe(false);
+        }
+      });
     });
+  });
+
+  it('fills the board rectangle: the yards and arms reach the left, right, top and bottom edges', () => {
+    const xs = [...RING_LOOP.map((c) => c[0]), ...RING_ARMS.flatMap((a) => [a.yard[0], a.yard[0] + RING_YARD_SIZE - 1])];
+    expect(Math.min(...xs)).toBe(0);
+    expect(Math.max(...xs)).toBe(RING_COLS - 1);
+    const ys = [...RING_LOOP.map((c) => c[1]), ...RING_ARMS.flatMap((a) => [a.yard[1], a.yard[1] + RING_YARD_SIZE - 1])];
+    expect(Math.min(...ys)).toBe(0);
+    expect(Math.max(...ys)).toBe(RING_ROWS - 1);
   });
 
   it('the old 70-square layout was uneven (kept as a record of why it changed)', () => {
