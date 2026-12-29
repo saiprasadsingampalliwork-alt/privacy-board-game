@@ -26,7 +26,7 @@ export interface ServerConfig {
 
 export const defaultConfig: ServerConfig = {
   port: Number(process.env.PORT ?? 3001),
-  maxPlayers: 4,
+  maxPlayers: 6,
   lobbyGraceMs: 60_000,
   gameGraceMs: 60_000,
   skipDelayMs: 1500,

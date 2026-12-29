@@ -87,6 +87,13 @@ export function createApp(
       ack(bind(service.joinRoom(ip, req?.code, req?.name, req?.token, socket.id)));
     });
 
+    socket.on('room:setCoins', (req, ack) => {
+      if (typeof ack !== 'function') return;
+      const { code, memberId } = socket.data;
+      if (!code || !memberId) return ack({ ok: false, error: 'not_in_room', message: 'Join a room first.' });
+      ack(service.setCoins(code, memberId, req?.coins));
+    });
+
     socket.on('room:start', (ack) => {
       if (typeof ack !== 'function') return;
       const { code, memberId } = socket.data;

@@ -33,9 +33,9 @@ describe('rooms and lobby', () => {
     expect(info.players.filter((p: { you: boolean }) => p.you)).toHaveLength(1);
     expect(info.youId).toBe(players[1]!.playerId);
   });
-  it('rejects a fifth player', () => {
+  it('rejects a seventh player (a room holds up to six)', () => {
     const h = harness();
-    const { code } = h.lobby(4);
+    const { code } = h.lobby(6);
     expect(h.svc.joinRoom('3.3.3.3', code, 'Late', undefined, 'cx')).toMatchObject({ ok: false, error: 'room_full' });
   });
   it('accepts codes case-insensitively', () => {

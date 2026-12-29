@@ -96,6 +96,10 @@ export class OnlineClient {
     return r;
   }
 
+  setCoins(coins: number): Promise<Ack> {
+    return this.call('room:setCoins', { coins });
+  }
+
   start(): Promise<Ack> {
     return this.call('room:start');
   }

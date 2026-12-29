@@ -6,13 +6,13 @@ Status: **approved with changes. Milestones 1–2 built; stopping for review bef
 1. **Disconnects:** the game pauses for 60 s. If the player is not back, their turns are skipped, and they can rejoin at any time with their coins intact. They are removed only if they choose "Leave game". (Replaces the "remove after grace" policy and the "no skip" default.)
 2. **A skipped turn counts toward the 3-turn privacy clock**, so nobody stays hidden while away.
 3. **If only one player is connected, the game pauses.** Rooms are deleted after 30 minutes with nobody connected.
-4. **The host starts the game once 2–4 players have joined.** Nobody new can join after that (returning players re-bind by token).
+4. **The host starts the game once 2–6 players have joined (the host also picks 2, 3 or 4 coins when 5–6 play).** Nobody new can join after that (returning players re-bind by token).
 5. **Joins are rate-limited** so codes cannot be guessed.
 
 Engine work this implies (milestone 4): a server-only `SKIP_TURN` action that ends the turn and ticks the privacy clock, and `removePlayer`.
 
 ## Goals
-- Private rooms with invite links, 2–4 players, Node.js + Socket.IO.
+- Private rooms with invite links, 2–6 players, Node.js + Socket.IO.
 - The server owns the real state, rolls the dice and runs the existing engine.
 - Each client gets only its own filtered state and events.
 - A player always sees their own hidden coins. Opponents never learn where they are.

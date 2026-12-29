@@ -57,6 +57,27 @@ describe('OnlineClient against the real server', () => {
     expect(await a.client.intent({ type: 'ROLL' })).toMatchObject({ ok: false, error: 'not_your_turn' });
   });
 
+  it('runs a six-player room over real sockets: coins setting, start, a drop and a snapshot on return', async () => {
+    const cs = Array.from({ length: 6 }, () => make());
+    await until(() => cs.every((c) => c.log.status.includes('online')));
+    const created = await cs[0]!.client.create('P1');
+    if (!created.ok) throw new Error('create');
+    for (let i = 1; i < 6; i++) expect(await cs[i]!.client.join(created.code, `P${i + 1}`)).toMatchObject({ ok: true });
+    await until(() => cs.every((c) => c.log.rooms.at(-1)?.players.length === 6));
+    expect(await cs[1]!.client.setCoins(2)).toMatchObject({ ok: false, error: 'not_host' });
+    expect(await cs[0]!.client.setCoins(2)).toEqual({ ok: true });
+    await until(() => cs.every((c) => c.log.rooms.at(-1)?.coins === 2));
+    expect(await cs[0]!.client.start()).toEqual({ ok: true });
+    await until(() => cs.every((c) => c.log.snaps.length > 0));
+    for (const c of cs) {
+      expect(c.log.snaps[0]!.view.board).toBe('ring6');
+      expect(c.log.snaps[0]!.view.players).toHaveLength(6);
+      expect(c.log.snaps[0]!.view.players.every((p) => p.coins.length === 2)).toBe(true);
+    }
+    cs[4]!.client._dropTransport();
+    await until(() => cs[4]!.log.snaps.length === 2);
+  });
+
   it('reconnects by itself after a network drop and receives a snapshot', async () => {
     const a = make();
     const b = make();

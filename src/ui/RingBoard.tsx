@@ -1,5 +1,5 @@
 import { AnimatePresence, animate, motion } from 'motion/react';
-import { type MutableRefObject, useImperativeHandle, useRef, useState } from 'react';
+import { type MutableRefObject, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { BOARDS, RING6, type Seat, type ViewState } from '../engine';
 import { Burst, Defs, Plus, Sprite, type SpriteMotion, stepped } from './Board';
 import type { Pt } from './geometry';
@@ -7,6 +7,7 @@ import { SEAT_COLORS } from './geometry';
 import { CREAM, INK, TONES } from './palette';
 import { ringCoinPoint, ringSize, ringSquarePoint, turn } from './ringGeometry';
 import { RING_ARMS, RING_COLS, RING_HOME, RING_LOOP, RING_ROWS } from './ringLayout';
+import { scrollToMovablePawns } from './scrollToMovable';
 import { sfx } from './sound';
 import type { BoardApi } from './useDirector';
 
@@ -57,6 +58,7 @@ export function RingBoard({
   const [bursts, setBursts] = useState<{ id: number; pt: Pt; color: string }[]>([]);
   const [going, setGoing] = useState<{ id: number; seat: Seat } | null>(null);
   const burstId = useRef(0);
+  const svgRef = useRef<SVGSVGElement>(null);
   const portraitRef = useRef(portrait);
   portraitRef.current = portrait;
   const at = (seat: Seat, progress: number, coin: number): Pt => turn(ringCoinPoint(seat, progress, coin), portraitRef.current);
@@ -120,6 +122,16 @@ export function RingBoard({
     [registry, reduced],
   );
 
+  // On a phone, bring the pawns that can move into view. Only pawns drawn as movable on THIS screen count,
+  // and those exist only for the player whose turn it is: nobody else's page moves, hidden pawns or not.
+  const movableKey = portrait ? `${cur.seat}:${view.roll}:${[...movable].join(',')}` : '';
+  useEffect(() => {
+    if (!movableKey || movable.size === 0) return;
+    const t = setTimeout(() => svgRef.current && scrollToMovablePawns(svgRef.current, !reduced), 120);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movableKey, reduced]);
+
   interface Drawn { seat: Seat; coin: number; pt: Pt; progress: number }
   const drawn: Drawn[] = [];
   for (const p of view.players) {
@@ -150,7 +162,7 @@ export function RingBoard({
   const seatAtStart = (i: number) => SEATS[i / RING6.spacing]!;
 
   return (
-    <svg viewBox={`${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}`} className={`board ring6${portrait ? ' portrait' : ''}`} role="img" aria-label="Ludo board for up to six players" shapeRendering="crispEdges">
+    <svg ref={svgRef} viewBox={`${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}`} className={`board ring6${portrait ? ' portrait' : ''}`} role="img" aria-label="Ludo board for up to six players" shapeRendering="crispEdges">
       <Defs />
       <rect x={-pad} y={-pad} width={W + 2 * pad} height={H + 2 * pad} fill={INK} />
 

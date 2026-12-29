@@ -4,7 +4,7 @@ Status: **Draft, awaiting approval.** Items marked *(assumption)* are my own def
 
 ## 1. Basics
 
-- 2–4 players, 4 coins each. Each coin starts in its owner's **base** (home yard).
+- 2–4 players, 4 coins each (5–6 players: see section 5). Each coin starts in its owner's **base** (home yard).
 - 2 players sit in opposite corners. 3 players use any three corners.
 - Turn order is clockwise. Dice are one standard d6.
 - **Six:** a six lets you bring a coin out of base onto your start square, and gives an extra roll.
@@ -94,3 +94,4 @@ When the third six of a turn is rolled, everything that happened earlier in that
 - 5-6 players: a 6-seat ring of 78 squares (13 per seat). Seats sit clockwise Red, Green, Violet, Yellow, Blue, Orange; five players use the first five. A coin travels 77 shared squares from its start, then 3 home squares, then the finish square (80 steps).
 - Every seat has the same distance, spacing between starts (13) and safe squares (its own start, and the star 8 squares after it).
 - Coins per player on the ring: 3 by default, or 2 (short) / 4 (long), chosen before the game. A player wins when all of their coins are home. Everything else (sixes, kills, privacy, tokens, three sixes) is unchanged.
+- Online: a room holds up to 6 players. When 5 or 6 are in the lobby the host picks the coins (2, 3 or 4; default 3) and everyone sees the choice. 2-4 player rooms always play with 4 coins.

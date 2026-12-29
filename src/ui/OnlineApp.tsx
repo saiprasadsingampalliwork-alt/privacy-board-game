@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Seat } from '../engine';
 import { loadName, saveName } from '../net/session';
 import type { RoomInfo } from '../net/protocol';
+import { COIN_LABEL, MINUTES } from './coinOptions';
 import { GameScreen } from './GameScreen';
 import { useOnline } from './useOnline';
 
@@ -182,7 +183,7 @@ function Lobby({ room, o, onExit }: { room: RoomInfo; o: ReturnType<typeof useOn
     <main className="setup online">
       <h1>{room.closed ? 'Play again' : `Room ${room.code}`}</h1>
       <p className="tag">
-        {room.closed ? 'Same players, new game. The host starts when everyone is here.' : 'Share the link. The host starts once 2–4 players have joined.'}
+        {room.closed ? 'Same players, new game. The host starts when everyone is here.' : 'Share the link. The host starts once 2–6 players have joined.'}
       </p>
       {o.status !== 'online' && <div className="banner warn">Connection lost. Reconnecting…</div>}
       <Notice text={o.notice} onClose={o.dismissNotice} />
@@ -214,6 +215,27 @@ function Lobby({ room, o, onExit }: { room: RoomInfo; o: ReturnType<typeof useOn
           </li>
         ))}
       </ul>
+
+      {n >= 5 && (
+        <div className="coinChoice" role={me.isHost ? 'radiogroup' : undefined} aria-label="Coins each">
+          <p className="hint">Coins each{me.isHost ? '' : ' (the host chooses)'}</p>
+          <div className="row center">
+            {[2, 3, 4].map((c) => (
+              <button
+                key={c}
+                role={me.isHost ? 'radio' : undefined}
+                aria-checked={me.isHost ? room.coins === c : undefined}
+                disabled={!me.isHost || o.busy}
+                className={`btn${room.coins === c ? ' primary' : ' ghost'}`}
+                onClick={() => void o.setCoins(c)}
+              >
+                {c} coins · {COIN_LABEL[c]}
+                <small>about {MINUTES[Math.min(n, 6)]![c]} min</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {me.isHost && (
         <button className="btn primary big" disabled={!canStart} onClick={() => void o.start()}>

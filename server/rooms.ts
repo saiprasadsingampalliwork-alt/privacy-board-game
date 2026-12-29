@@ -1,8 +1,10 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   autoMoveCoin,
+  coinsAllowed,
   createGame,
   currentPlayer,
+  defaultCoins,
   type Action,
   type GameEvent,
   type GameState,
@@ -58,6 +60,8 @@ interface Room {
   phase: RoomPhase;
   hostId: string;
   members: Member[];
+  /** Coins per player for 5-6 player games (the host's choice). */
+  coins: number;
   game: GameState | null;
   seq: number;
   log: LogLine[];
@@ -135,6 +139,7 @@ export class RoomService {
       phase: 'lobby',
       hostId: member.id,
       members: [member],
+      coins: defaultCoins(6),
       game: null,
       seq: 0,
       log: [],
@@ -180,6 +185,19 @@ export class RoomService {
     return { ok: true, code, token: member.token, playerId: member.id };
   }
 
+  /** Host only, in the lobby: how many coins each player gets in a 5-6 player game. */
+  setCoins(code: string, memberId: string, coins: unknown): Ack {
+    const room = this.rooms.get(code);
+    const member = room?.members.find((m) => m.id === memberId);
+    if (!room || !member) return fail('not_in_room', 'You are not in this room.');
+    if (room.hostId !== memberId) return fail('not_host', 'Only the host can change this.');
+    if (room.phase !== 'lobby') return fail('wrong_phase', 'The game has already started.');
+    if (typeof coins !== 'number' || !coinsAllowed(6).includes(coins)) return fail('bad_request', 'Pick 2, 3 or 4 coins.');
+    room.coins = coins;
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
   startGame(code: string, memberId: string): Ack {
     const room = this.rooms.get(code);
     const member = room?.members.find((m) => m.id === memberId);
@@ -195,7 +213,8 @@ export class RoomService {
       if (m.lobbyTimer) clearTimeout(m.lobbyTimer);
       m.lobbyTimer = null;
     });
-    room.game = createGame(room.members.length);
+    const n = room.members.length;
+    room.game = createGame(n, coinsAllowed(n).includes(room.coins) ? room.coins : defaultCoins(n));
     room.phase = 'playing';
     room.started = true;
     room.seq = 0;
@@ -476,7 +495,7 @@ export class RoomService {
       isHost: m.id === room.hostId,
       you: m.id === viewer.id,
     }));
-    return { code: room.code, phase: room.phase, players, youId: viewer.id, pause: this.pauseOf(room), closed: room.started };
+    return { code: room.code, phase: room.phase, players, youId: viewer.id, pause: this.pauseOf(room), closed: room.started, coins: room.coins };
   }
 
   private broadcastRoom(room: Room): void {

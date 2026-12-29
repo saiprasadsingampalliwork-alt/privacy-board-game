@@ -196,23 +196,26 @@ button { font: inherit; }
 .game.ring6 { width: min(100%, 520px); }
 .ringTable { display: flex; flex-direction: column; gap: 8px; }
 .ringRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.ringTable .badge { max-width: none; padding: 6px 7px; gap: 6px; border-width: 3px; flex-wrap: wrap; row-gap: 2px; }
+.ringTable .badge { max-width: none; padding: 3px 5px; gap: 5px; border-width: 2px; flex-wrap: wrap; row-gap: 0; align-content: center; min-height: 38px; }
 .ringTable .badge.empty { display: none; }
-.ringTable .avatar { width: 18px; height: 18px; }
-.ringTable .nm { font-size: 13px; letter-spacing: .02em; }
-.ringTable .st { font-size: 13px; }
-.ringTable .tags { flex-basis: 100%; margin-left: 0; }
-.ringTable .tag { font-size: 11px; padding: 0 3px; }
+.ringTable .avatar { width: 14px; height: 14px; }
+.ringTable .nm { font-size: 12px; letter-spacing: .02em; line-height: 1.1; }
+.ringTable .st { font-size: 12px; line-height: 1.1; }
+.ringTable .tags { flex-basis: auto; margin-left: auto; }
+.ringTable .tag { font-size: 10px; padding: 0 2px; border-width: 1px; line-height: 1.25; }
 .ringWrap { width: 100%; min-width: 0; order: 1; margin: 2px 0; }
 .ringTable .ringRow { order: 0; }
-.game.ring6 .tray { padding: 10px 14px 10px; gap: 8px; box-shadow: 6px 6px 0 var(--maroon); }
-.game.ring6 .trayHead { gap: 14px; padding-bottom: 8px; border-bottom-width: 3px; }
-.game.ring6 .die { width: 50px; height: 50px; box-shadow: 5px 5px 0 var(--maroon); }
-.game.ring6 .who { font-size: 18px; }
-.game.ring6 .sub { font-size: 15px; margin-top: 1px; }
-.game.ring6 .status { font-size: 15px; }
+.game.ring6 .tray { padding: 6px 10px 6px; gap: 5px; border-width: 3px; box-shadow: 5px 5px 0 var(--maroon); }
+.game.ring6 .trayHead { gap: 12px; padding-bottom: 5px; border-bottom-width: 2px; }
+.game.ring6 .die { width: 40px; height: 40px; box-shadow: 4px 4px 0 var(--maroon); }
+.game.ring6 .rollHint { font-size: 10px; }
+.game.ring6 .who { font-size: 15px; }
+.game.ring6 .sub { font-size: 13px; margin-top: 0; }
+.game.ring6 .status { font-size: 13px; }
 .game.ring6 .tray { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 4; margin-right: 10px; }
 .board.ring6.portrait { max-width: 100%; }
+
+@media (max-width: 899px) { .game.ring6 { gap: 8px; padding-top: 10px; } .game.ring6 .top h1 { font-size: 20px; letter-spacing: .1em; white-space: nowrap; } }
 
 @media (min-width: 900px) {
   .game.ring6 {
@@ -249,3 +252,8 @@ button { font: inherit; }
 .coinChoice .btn { display: grid; gap: 2px; text-align: center; }
 .coinChoice .btn small { font-size: 14px; font-weight: 400; letter-spacing: .06em; opacity: .75; }
 .setup:not(.online) > .row.startRow { margin-top: 10px; }
+.coinChoice .btn:disabled.primary { opacity: .9; cursor: default; }
+.coinChoice .btn:disabled.ghost { opacity: .45; cursor: default; }
+.setup.online .coinChoice .row { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.setup.online .coinChoice .btn { flex: 1 1 140px; margin: 0 6px 6px 0; padding: 8px 10px; font-size: 16px; }
+.setup.online .coinChoice .hint { margin: 4px 0; }

@@ -49,6 +49,8 @@ export interface RoomInfo {
   pause: Pause | null;
   /** No new players can join (the game has started once). */
   closed: boolean;
+  /** Coins each player gets when 5 or 6 play (2, 3 or 4; the host chooses). 2-4 players always get 4. */
+  coins: number;
 }
 
 export interface GameFrameMsg {
@@ -93,6 +95,8 @@ export interface ClientToServer {
   'room:create': (req: { name: string }, ack: (r: JoinAck) => void) => void;
   /** With a token this re-binds a returning player to their seat. */
   'room:join': (req: { code: string; name: string; token?: string }, ack: (r: JoinAck) => void) => void;
+  /** Host only, in the lobby: coins per player for 5-6 player games. */
+  'room:setCoins': (req: { coins: number }, ack: (r: Ack) => void) => void;
   'room:start': (ack: (r: Ack) => void) => void;
   /** Leaves for good. In a running game this removes the player's coins. */
   'room:leave': (ack: (r: Ack) => void) => void;

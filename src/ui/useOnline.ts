@@ -87,6 +87,11 @@ export function useOnline() {
     if (r && !r.ok) setNotice(r.message);
   }, []);
 
+  const setCoins = useCallback(async (coins: number) => {
+    const r = await clientRef.current?.setCoins(coins);
+    if (r && !r.ok) setNotice(r.message);
+  }, []);
+
   const intent = useCallback((i: ClientIntent) => {
     setSending(true);
     void clientRef.current?.intent(i).then((r) => {
@@ -140,6 +145,7 @@ export function useOnline() {
     join,
     resume,
     start,
+    setCoins,
     leaveRoom,
     playAgain,
     backToMenu,

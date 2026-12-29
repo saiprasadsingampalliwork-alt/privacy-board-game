@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRng, isHidden, type GameState, type Seat, type ViewState } from '../src/engine';
+import { BOARDS, createRng, isHidden, type GameState, type Seat, type ViewState } from '../src/engine';
 import type { ClientIntent, GameFrameMsg, GameSnapshotMsg } from '../src/net/protocol';
 import { defaultConfig } from './config';
 import { RoomService } from './rooms';
@@ -27,7 +27,7 @@ function checkView(view: ViewState, viewerSeat: Seat, game: GameState, where: st
     const masked = isHidden(game, vp.seat) && vp.seat !== viewerSeat;
     real.coins.forEach((c, i) => {
       const shown = vp.coins[i];
-      if (masked && c > -1 && c < 56) expect(shown, `${where}: seat ${vp.seat} coin ${i} leaked to seat ${viewerSeat}`).toBe('hidden');
+      if (masked && c > -1 && c < BOARDS[game.board].finished) expect(shown, `${where}: seat ${vp.seat} coin ${i} leaked to seat ${viewerSeat}`).toBe('hidden');
       else expect(shown, `${where}: seat ${vp.seat} coin ${i}`).toBe(c);
     });
   }
@@ -75,7 +75,7 @@ function checkMessages(
   }
 }
 
-function play(seed: number, players: 2 | 3 | 4, withLeaves = false) {
+function play(seed: number, players: 2 | 3 | 4 | 5 | 6, withLeaves = false, coins?: number) {
   const rng = createRng(seed);
   const outbox: Msg[] = [];
   const svc = new RoomService((to, event, payload) => outbox.push({ to, event, payload }), defaultConfig, {
@@ -92,7 +92,9 @@ function play(seed: number, players: 2 | 3 | 4, withLeaves = false) {
     members.push(j);
     connOf.set(j.playerId, `c${i}`);
   }
+  if (coins !== undefined) expect(svc.setCoins(host.code, host.playerId, coins)).toEqual({ ok: true });
   svc.startGame(host.code, host.playerId);
+  if (coins !== undefined && players >= 5) expect(svc._debugGame(host.code)!.players[0]!.coins).toHaveLength(coins);
 
   const seatOf = new Map<string, Seat>();
   const seenLines = new Map<number, string>();
@@ -146,7 +148,7 @@ function play(seed: number, players: 2 | 3 | 4, withLeaves = false) {
       const who = members[Math.floor(rng() * members.length)]!;
       const mark = outbox.length;
       svc.disconnect(host.code, who.playerId, connOf.get(who.playerId)!);
-      svc.joinRoom('3.3.3.3', host.code, 'x', who.token, `r${steps}`);
+      svc.joinRoom(`3.3.${steps % 250}.${Math.floor(steps / 250) % 250}`, host.code, 'x', who.token, `r${steps}`);
       absorb(mark);
       checkMessages(outbox.slice(mark), seatOf, after, `seed ${seed} step ${steps} reconnect`, seenLines);
     }
@@ -166,9 +168,9 @@ function play(seed: number, players: 2 | 3 | 4, withLeaves = false) {
 }
 
 describe('server never leaks hidden coins (seeded random games)', () => {
-  it('holds for 2, 3 and 4 players across many seeds', () => {
+  it('holds for 2 to 6 players across many seeds', () => {
     let hiddenMoves = 0;
-    for (const n of [2, 3, 4] as const) {
+    for (const n of [2, 3, 4, 5, 6] as const) {
       for (let seed = 1; seed <= 40; seed++) hiddenMoves += play(seed, n).hiddenMoves;
     }
     // make sure the interesting path (a hidden player acting, seen by others) was exercised
@@ -176,10 +178,15 @@ describe('server never leaks hidden coins (seeded random games)', () => {
   }, 120_000);
   it('holds when players leave mid-game (coins removed, hidden player gone, last one wins)', () => {
     let leaves = 0;
-    for (const n of [3, 4] as const) {
+    for (const n of [3, 4, 5, 6] as const) {
       for (let seed = 1; seed <= 40; seed++) leaves += play(seed, n, true).leaves;
     }
     expect(leaves).toBeGreaterThan(10);
+  }, 120_000);
+  it.each([2, 4])('holds for 6 players with %i coins each', (coins) => {
+    let hiddenMoves = 0;
+    for (let seed = 1; seed <= 25; seed++) hiddenMoves += play(seed, 6, true, coins).hiddenMoves;
+    expect(hiddenMoves).toBeGreaterThan(0);
   }, 120_000);
   it('is reproducible for a given seed', () => {
     expect(play(7, 3)).toEqual(play(7, 3));
