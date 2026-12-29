@@ -53,6 +53,8 @@ export interface TurnStart {
   coins: { seat: Seat; coins: number[] }[];
   /** The mover earned a privacy token during this turn. */
   tokenEarned: boolean;
+  /** Privacy that ended by itself this turn because no coins were left on the track (as it stood). */
+  endedPrivacy: PrivacyState | null;
 }
 
 export type Action =
@@ -86,6 +88,8 @@ export type GameEvent =
   | { type: 'privacyEnded'; seat: Seat; reason: PrivacyEndReason }
   | { type: 'privacyExposed'; seat: Seat }
   | { type: 'privacyRehidden'; seat: Seat }
+  /** A third six undid the turn, and privacy that had ended only for lack of coins on the track is back. */
+  | { type: 'privacyRestored'; seat: Seat }
   | { type: 'rolled'; seat: Seat; value: number }
   | { type: 'sixVoided'; seat: Seat }
   /**

@@ -142,6 +142,7 @@ export function planFrame(events: readonly ViewEvent[], reduced: boolean): Frame
       case 'privacyEnded':
       case 'privacyExposed':
       case 'privacyRehidden':
+      case 'privacyRestored':
         settle = Math.max(settle, T.settle.privacy);
         break;
       default:

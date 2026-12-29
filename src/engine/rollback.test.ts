@@ -137,3 +137,54 @@ describe('what each viewer is told about the undo', () => {
     }
   });
 });
+
+describe('privacy that ended for lack of coins comes back', () => {
+  // Red is hidden with one coin at 50. A six moves it into the home column (56 needs exact 6 → finished), so no coin is on the track.
+  const base = (turnsLeft = 3) => make({ players: 2, coins: { 0: [50], 2: [30] }, privacy: hiddenPrivacy(0, turnsLeft) });
+
+  it('ends by noCoins, then the undo restores it', () => {
+    // coin 0 at 50 finishes on a 6; no other coin on the track ends privacy; then 6,6 more are rolled.
+    let r = play(base(), roll(6), move(0));
+    expect(r.state.privacy).toBeNull();
+    r = play(r.state, roll(6), move(1), roll(6)); // bring a coin out, then third six
+    expect(coinsOf(r.state, 0)).toEqual([50, -1, -1, -1]);
+    expect(r.state.privacy).toEqual({ seat: 0, turnsLeft: 2, exposed: false });
+    expect(r.events.some((e) => e.type === 'privacyRestored')).toBe(true);
+    expect(isHidden(r.state, 0)).toBe(true);
+    expect(currentPlayer(r.state).seat).toBe(2);
+  });
+
+  it('expires as usual if it was the last privacy turn', () => {
+    let r = play(base(1), roll(6), move(0));
+    r = play(r.state, roll(6), move(1), roll(6));
+    expect(r.state.privacy).toBeNull();
+    expect(r.events.some((e) => e.type === 'privacyRestored')).toBe(true);
+    expect(r.events.some((e) => e.type === 'privacyEnded' && e.reason === 'expired')).toBe(true);
+  });
+
+  it('a manual cancel stays cancelled', () => {
+    const s = make({ players: 2, coins: { 0: [50, 10], 2: [30] }, privacy: hiddenPrivacy(0) });
+    const r = play(s, cancel, roll(6), move(0), roll(6), move(1), roll(6));
+    expect(r.state.privacy).toBeNull();
+    expect(r.events.some((e) => e.type === 'privacyRestored')).toBe(false);
+  });
+
+  it("the restored coins are hidden from observers' events and view", () => {
+    let r = play(base(), roll(6), move(0));
+    r = play(r.state, roll(6), move(1), roll(6));
+    const obs = visibleEventsFor(r.events, 2).find((e) => e.type === 'turnRolledBack') as Extract<GameEvent, { type: 'turnRolledBack' }>;
+    expect(obs.restores.every((x) => x.seat !== 0)).toBe(true);
+    expect(visibleStateFor(r.state, 2).players[0]!.coins).toEqual(['hidden', -1, -1, -1]);
+  });
+
+  it('a hidden victim whose privacy ended is restored too', () => {
+    // Yellow kills Red's only (hidden) coin, ending Red's privacy; Yellow's third six undoes it.
+    const s = make({ players: 2, coins: { 0: [33], 2: [1, 40] }, privacy: hiddenPrivacy(0), turn: 2 });
+    let r = play(s, roll(6), move(0));
+    expect(r.state.privacy).toBeNull();
+    r = play(r.state, roll(6), move(1), roll(6));
+    expect(coinsOf(r.state, 0)).toEqual([33, -1, -1, -1]);
+    expect(r.state.privacy?.seat).toBe(0);
+    expect(visibleStateFor(r.state, 2).players[0]!.coins[0]).toBe('hidden');
+  });
+});

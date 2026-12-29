@@ -26,7 +26,7 @@ When the third six of a turn is rolled, everything that happened earlier in that
 - Coins moved in that turn return to where they stood when the turn began, and coins brought out of base go back to base.
 - Coins killed in that turn come back to the squares they were killed on.
 - A privacy token earned in that turn is taken away. A token spent to go private at the start of the turn stays spent.
-- Privacy is not undone. If the player went private or cancelled before rolling, that stays. Privacy that ended during the turn (no coins left on the track) also stays ended. The turn still counts as one of the hidden player's own turns on the privacy clock.
+- Privacy is not undone. If the player went private or cancelled before rolling, that stays. Privacy that ended during the turn only because no coins were left on the track comes back, with the same turns left; if that turn was its last one, it expires as usual when the turn ends. A manual cancel stays cancelled. The turn still counts as one of the hidden player's own turns on the privacy clock.
 - If a move on an earlier six already won the game, the win stands: the game is over and there is no third roll.
 - Everyone sees the undo happen, but other players are never shown where hidden coins return to. Only the hidden player sees their own coins slide back.
 

@@ -144,7 +144,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
       const v = action.value;
       if (!Number.isInteger(v) || v < 1 || v > 6) return fail('Dice value must be 1–6');
       if (s.rollsThisTurn === 0) {
-        s.turnStart = { coins: s.players.map((p) => ({ seat: p.seat, coins: [...p.coins] })), tokenEarned: false };
+        s.turnStart = { coins: s.players.map((p) => ({ seat: p.seat, coins: [...p.coins] })), tokenEarned: false, endedPrivacy: null };
       }
       s.rollsThisTurn++;
       events.push({ type: 'rolled', seat: me.seat, value: v });
@@ -233,6 +233,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
         const hp = getPlayer(s, s.privacy.seat);
         if (!hasCoinOnBoard(hp)) {
           events.push({ type: 'privacyEnded', seat: hp.seat, reason: 'noCoins' });
+          if (s.turnStart) s.turnStart.endedPrivacy = { ...s.privacy };
           s.privacy = null;
         }
       }
@@ -343,6 +344,13 @@ function rollBackTurn(s: GameState, events: GameEvent[]): void {
   const restores: Restore[] = [];
   let tokenLost = false;
   if (start) {
+    // Privacy that ended only because no coins were left on the track comes back first, so the
+    // restored coins are treated (and hidden from observers) like the hidden player's other coins.
+    // Nobody else can have activated meanwhile: that is only possible before the first roll.
+    if (start.endedPrivacy && s.privacy === null) {
+      s.privacy = { ...start.endedPrivacy };
+      events.push({ type: 'privacyRestored', seat: s.privacy.seat });
+    }
     for (const snap of start.coins) {
       const p = s.players.find((x) => x.seat === snap.seat);
       if (!p) continue;

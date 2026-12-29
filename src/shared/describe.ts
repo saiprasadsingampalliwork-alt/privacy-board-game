@@ -36,6 +36,8 @@ export function describeEvent(e: ViewEvent): string | null {
       return `${n(e.seat)} is exposed until their next turn`;
     case 'privacyRehidden':
       return `${n(e.seat)} is hidden again`;
+    case 'privacyRestored':
+      return `${n(e.seat)}'s privacy is back`;
     case 'won':
       return `${n(e.seat)} wins!`;
     default:
