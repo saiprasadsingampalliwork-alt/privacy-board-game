@@ -79,6 +79,18 @@ function Defs() {
   );
 }
 
+/** The pawn as a small standalone picture (used on the menu screens). */
+export function PawnIcon({ seat, size = 44 }: { seat: Seat; size?: number }) {
+  const w = 11 * PX;
+  return (
+    <svg viewBox={`${-w / 2} ${-5.5 * PX} ${w} ${11 * PX}`} width={size} height={size} shapeRendering="crispEdges" aria-hidden>
+      {pawnRects(seat).map((r, i) => (
+        <rect key={i} x={r.x} y={r.y} width={r.w} height={PX} fill={r.fill} />
+      ))}
+    </svg>
+  );
+}
+
 interface SpriteMotion {
   x: MotionValue<number>;
   y: MotionValue<number>;
@@ -98,13 +110,15 @@ interface SpriteProps {
   /** This coin belongs to the hidden player and is being shown to them: faded, marked and wisping. */
   revealedHidden: boolean;
   onTrack: boolean;
+  /** Finished pawns are drawn smaller so the four fit in the centre. */
+  finished: boolean;
   reduced: boolean;
   registry: Map<string, SpriteMotion>;
   onMove: () => void;
 }
 
 /** A glossy pawn. Mount/unmount fades it (the privacy fade); position changes glide. */
-function Sprite({ id, seat, target, movable, revealedHidden, onTrack, reduced, registry, onMove }: SpriteProps) {
+function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, reduced, registry, onMove }: SpriteProps) {
   const x = useMotionValue(target[0]);
   const y = useMotionValue(target[1]);
   const lift = useMotionValue(0);
@@ -150,7 +164,7 @@ function Sprite({ id, seat, target, movable, revealedHidden, onTrack, reduced, r
           </g>
         )}
         <motion.g style={{ y: lift }}>
-          <use href={`#pawn${seat}`} />
+          <use href={`#pawn${seat}`} transform={finished ? 'scale(0.65)' : undefined} />
         </motion.g>
         {movable && <rect x="-0.55" y="-0.55" width="1.1" height="1.1" fill="transparent" />}
         {revealedHidden && !reduced && <Wisps color={t.light} />}
@@ -333,7 +347,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
         const o = BASE_ORIGIN[s];
         const t = TONES[s];
         return (
-          <g key={`base${s}`} opacity={active.has(s) ? 1 : 0.2}>
+          <g key={`base${s}`} opacity={active.has(s) ? 1 : 0.6}>
             <rect x={o[0]} y={o[1]} width="6" height="6" fill={CREAM} />
             <rect x={o[0] + 0.12} y={o[1] + 0.12} width="5.76" height="5.76" fill={t.main} />
             {active.has(s) && <rect x={o[0] + 0.96} y={o[1] + 0.96} width="4.08" height="4.08" fill={INK} />}
@@ -358,7 +372,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
       })}
       {SEATS.map((s) =>
         HOME_COLUMN[s].map(([c, r], i) => (
-          <rect key={`h${s}${i}`} x={c} y={r} width="1" height="1" fill={TONES[s].main} opacity={active.has(s) ? 1 : 0.28} stroke={INK} strokeWidth="0.08" />
+          <rect key={`h${s}${i}`} x={c} y={r} width="1" height="1" fill={TONES[s].main} opacity={active.has(s) ? 1 : 0.6} stroke={INK} strokeWidth="0.08" />
         )),
       )}
 
@@ -381,6 +395,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
               movable={d.seat === cur.seat && movable.has(d.coin)}
               revealedHidden={peeking && d.seat === hiddenSeat && d.progress >= 0 && d.progress < 56}
               onTrack={d.progress >= 0 && d.progress < 56}
+              finished={d.progress === 56}
               reduced={reduced}
               registry={registry}
               onMove={() => onMove(d.coin)}

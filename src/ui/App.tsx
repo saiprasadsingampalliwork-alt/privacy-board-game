@@ -1,5 +1,6 @@
 import { MotionConfig, motion } from 'motion/react';
 import { useState } from 'react';
+import { PawnIcon } from './Board';
 import { LocalGame } from './LocalGame';
 import { OnlineApp } from './OnlineApp';
 
@@ -67,10 +68,15 @@ function useAutoReveal(): [boolean, (v: boolean) => void] {
 function Home({ onLocal, onOnline }: { onLocal: () => void; onOnline: () => void }) {
   return (
     <main className="setup">
-      <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-        Ludo
+      <div className="pawnRow" aria-hidden>
+        {([0, 1, 2, 3] as const).map((s) => (
+          <PawnIcon key={s} seat={s} size={46} />
+        ))}
+      </div>
+      <motion.h1 initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        Privacy Ludo
       </motion.h1>
-      <p className="tag">with privacy mode</p>
+      <p className="tag">Ludo with a hidden-move mode</p>
       <div className="modes">
         <button className="mode" onClick={onLocal}>
           <strong>Local</strong>
@@ -89,7 +95,7 @@ function LocalSetup({ onStart, onBack }: { onStart: (n: number) => void; onBack:
   return (
     <main className="setup">
       <h1>Local game</h1>
-      <p>How many players?</p>
+      <p className="tag">How many players?</p>
       <div className="row center">
         {[2, 3, 4].map((n) => (
           <button key={n} className="btn primary" onClick={() => onStart(n)}>

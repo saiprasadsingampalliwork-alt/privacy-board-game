@@ -46,7 +46,7 @@ export function coinPoint(seat: Seat, progress: number, coin: number): Pt {
   if (progress <= 50) return cellCenter(TRACK_CELLS[(seat * 13 + progress) % 52]!);
   if (progress <= 55) return cellCenter(HOME_COLUMN[seat][progress - 51]!);
   const d = FINISH_DIR[seat];
-  const spread = (coin - 1.5) * 0.28;
+  const spread = (coin - 1.5) * 0.34;
   return [7.5 + d[0] * 0.8 + d[1] * spread, 7.5 + d[1] * 0.8 + d[0] * spread];
 }
 
