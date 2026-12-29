@@ -112,22 +112,73 @@ function grown(k: number) {
   return rows;
 }
 const OUTLINE_CREAM = grown(2);
-const OUTLINE_INK = grown(4);
+const OUTLINE_INK = grown(3);
 
 /**
  * "You can move this pawn": a thick outline that follows the pawn's own shape (cream inside, dark outside,
  * so it shows on every tile and every seat colour), and a small arrow above it. Steady, never flashing.
  */
-function MovableMark() {
+function OutlineLayer({ layer }: { layer: 'ink' | 'cream' }) {
+  const rows = layer === 'ink' ? OUTLINE_INK : OUTLINE_CREAM;
   return (
     <g pointerEvents="none" shapeRendering="crispEdges" transform={`scale(${PAWN_SCALE})`}>
-      {OUTLINE_INK.map((r, i) => (
-        <rect key={`o${i}`} x={r.x} y={r.y} width={r.w} height={PX} fill={INK} />
-      ))}
-      {OUTLINE_CREAM.map((r, i) => (
-        <rect key={`i${i}`} x={r.x} y={r.y} width={r.w} height={PX} fill={CREAM} />
+      {rows.map((r, i) => (
+        <rect key={i} x={r.x} y={r.y} width={r.w} height={PX} fill={layer === 'ink' ? INK : CREAM} />
       ))}
     </g>
+  );
+}
+
+function MovableMark() {
+  return (
+    <>
+      <OutlineLayer layer="ink" />
+      <OutlineLayer layer="cream" />
+    </>
+  );
+}
+
+/**
+ * Movable pawns of one seat that share a square all make the same move, so they get ONE outline around
+ * the whole stack and ONE arrow, drawn behind the pawns (all the dark outlines first, then all the
+ * cream ones, so the outlines merge into a single shape).
+ */
+export function stackedMovables<T extends { seat: Seat; coin: number; pt: Pt; progress: number }>(
+  drawn: T[],
+  cur: Seat,
+  movable: ReadonlySet<number>,
+): T[][] {
+  const by = new Map<string, T[]>();
+  for (const d of drawn) {
+    if (d.seat !== cur || !movable.has(d.coin) || d.progress < 0) continue;
+    const k = d.pt.join(',');
+    by.set(k, [...(by.get(k) ?? []), d]);
+  }
+  return [...by.values()].filter((g) => g.length >= 2);
+}
+
+export function StackMark({ pts, reduced }: { pts: Pt[]; reduced: boolean }) {
+  let sum = 0;
+  for (const p of pts) sum += p[0];
+  const cx = sum / pts.length;
+  const top = Math.min(...pts.map((p) => p[1]));
+  return (
+    <motion.g
+      pointerEvents="none"
+      animate={reduced ? { y: 0 } : { y: [0, -0.07, 0] }}
+      transition={reduced ? { duration: 0 } : { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      {(['ink', 'cream'] as const).map((layer) =>
+        pts.map((p, i) => (
+          <g key={`${layer}${i}`} transform={`translate(${p[0]} ${p[1]})`}>
+            <OutlineLayer layer={layer} />
+          </g>
+        )),
+      )}
+      <g transform={`translate(${cx} ${top})`}>
+        <MovableArrow />
+      </g>
+    </motion.g>
   );
 }
 
@@ -192,6 +243,8 @@ interface SpriteProps {
   seat: Seat;
   target: Pt;
   movable: boolean;
+  /** Draw this pawn's own outline and arrow (not when it is part of a stack that is marked as one). */
+  mark?: boolean;
   /** This coin belongs to the hidden player and is being shown to them: faded, marked and wisping. */
   revealedHidden: boolean;
   onTrack: boolean;
@@ -205,7 +258,7 @@ interface SpriteProps {
 }
 
 /** A glossy pawn. Mount/unmount fades it (the privacy fade); position changes glide. */
-export function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, crumbling, reduced, registry, onMove }: SpriteProps) {
+export function Sprite({ id, seat, target, movable, mark = true, revealedHidden, onTrack, finished, crumbling, reduced, registry, onMove }: SpriteProps) {
   const x = useMotionValue(target[0]);
   const y = useMotionValue(target[1]);
   const lift = useMotionValue(0);
@@ -251,13 +304,13 @@ export function Sprite({ id, seat, target, movable, revealedHidden, onTrack, fin
             animate={movable && !reduced ? { y: [0, -0.07, 0] } : { y: 0 }}
             transition={movable && !reduced ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
           >
-            {movable && !crumbling && <MovableMark />}
+            {movable && mark && !crumbling && <MovableMark />}
             {crumbling ? (
               <Crumble seat={seat} />
             ) : (
               <use href={`#pawn${seat}`} transform={`scale(${finished ? PAWN_SCALE * 0.65 : PAWN_SCALE})`} />
             )}
-            {movable && !crumbling && <MovableArrow />}
+            {movable && mark && !crumbling && <MovableArrow />}
           </motion.g>
         </motion.g>
         {movable && <rect x="-0.65" y="-0.65" width="1.3" height="1.3" fill="transparent" />}
@@ -466,6 +519,8 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
   const rank = (d: Drawn) =>
     `${d.seat}-${d.coin}` === raised ? 1000 : (d.seat === cur.seat && movable.has(d.coin) ? 500 : 0) + place(d)[1];
   const ordered = [...drawn].sort((a, b) => rank(a) - rank(b));
+  const stacks = stackedMovables(drawn, cur.seat, movable);
+  const stacked = new Set(stacks.flat().map((d) => `${d.seat}-${d.coin}`));
 
   return (
     <svg viewBox="-0.15 -0.15 15.3 15.3" className="board" role="img" aria-label="Ludo board" shapeRendering="crispEdges">
@@ -527,6 +582,9 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
         />
       )}
 
+      {stacks.map((g) => (
+        <StackMark key={`${g[0]!.seat}-${g[0]!.pt.join(',')}`} pts={g.map(place)} reduced={reduced} />
+      ))}
       <AnimatePresence>
         {ordered.map((d) => {
           const id = `${d.seat}-${d.coin}`;
@@ -537,6 +595,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
               seat={d.seat}
               target={place(d)}
               movable={d.seat === cur.seat && movable.has(d.coin)}
+              mark={!stacked.has(id)}
               revealedHidden={peeking && d.seat === hiddenSeat && d.progress >= 0 && d.progress < 56}
               onTrack={d.progress >= 0 && d.progress < 56}
               finished={d.progress === 56}

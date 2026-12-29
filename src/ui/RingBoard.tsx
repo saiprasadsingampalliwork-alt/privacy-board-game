@@ -1,7 +1,7 @@
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { type MutableRefObject, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { BOARDS, RING6, type Seat, type ViewState } from '../engine';
-import { Burst, Defs, Plus, Sprite, type SpriteMotion, stepped } from './Board';
+import { Burst, Defs, Plus, Sprite, StackMark, type SpriteMotion, stackedMovables, stepped } from './Board';
 import type { Pt } from './geometry';
 import { SEAT_COLORS } from './geometry';
 import { CREAM, INK, TONES } from './palette';
@@ -154,6 +154,8 @@ export function RingBoard({
   };
   const rank = (d: Drawn) => (`${d.seat}-${d.coin}` === raised ? 1000 : (d.seat === cur.seat && movable.has(d.coin) ? 500 : 0) + place(d)[1]);
   const ordered = [...drawn].sort((a, b) => rank(a) - rank(b));
+  const stacks = stackedMovables(drawn, cur.seat, movable);
+  const stacked = new Set(stacks.flat().map((d) => `${d.seat}-${d.coin}`));
 
   const [W, H] = ringSize(portrait);
   const pad = 0.15;
@@ -236,6 +238,9 @@ export function RingBoard({
         />
       )}
 
+      {stacks.map((g) => (
+        <StackMark key={`${g[0]!.seat}-${g[0]!.pt.join(',')}`} pts={g.map(place)} reduced={reduced} />
+      ))}
       <AnimatePresence>
         {ordered.map((d) => {
           const id = `${d.seat}-${d.coin}`;
@@ -247,6 +252,7 @@ export function RingBoard({
               seat={d.seat}
               target={place(d)}
               movable={d.seat === cur.seat && movable.has(d.coin)}
+              mark={!stacked.has(id)}
               revealedHidden={peeking && d.seat === hiddenSeat && onTrack}
               onTrack={onTrack}
               finished={d.progress === FINISHED}
