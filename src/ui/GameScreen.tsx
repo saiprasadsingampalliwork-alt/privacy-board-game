@@ -378,14 +378,14 @@ function Badge({
   online?: GameScreenProps['online'];
 }) {
   const p = view.players.find((x) => x.seat === seat);
-  if (!p) return <div className="badge empty" aria-hidden />;
+  if (!p) return <div className={`badge empty s${seat}`} aria-hidden />;
   const home = p.coins.filter((c) => c === 56).length;
   const hid = p.coins.filter((c) => c === 'hidden').length;
   const isTurn = view.players[view.current]!.seat === seat;
   const offline = online?.offline.includes(seat) ?? false;
   const name = nameOf(seat);
   return (
-    <div style={{ ['--a-line' as string]: SEAT_COLORS[seat] }} className={`badge${isTurn ? ' turn' : ''}${notice?.seat === seat ? ' beat' : ''}${offline ? ' off' : ''}`}>
+    <div style={{ ['--a-line' as string]: SEAT_COLORS[seat] }} className={`badge s${seat}${isTurn ? ' turn' : ''}${notice?.seat === seat ? ' beat' : ''}${offline ? ' off' : ''}`}>
       <span className="avatar" style={{ ['--a' as string]: SEAT_COLORS[seat] }} aria-hidden />
       <span className="info">
         <span className="nm">{name}</span>

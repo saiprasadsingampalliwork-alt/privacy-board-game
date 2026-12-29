@@ -333,12 +333,12 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
         const o = BASE_ORIGIN[s];
         const t = TONES[s];
         return (
-          <g key={`base${s}`} opacity={active.has(s) ? 1 : 0.28}>
+          <g key={`base${s}`} opacity={active.has(s) ? 1 : 0.2}>
             <rect x={o[0]} y={o[1]} width="6" height="6" fill={CREAM} />
             <rect x={o[0] + 0.12} y={o[1] + 0.12} width="5.76" height="5.76" fill={t.main} />
-            <rect x={o[0] + 0.96} y={o[1] + 0.96} width="4.08" height="4.08" fill={INK} />
-            <rect x={o[0] + 1.14} y={o[1] + 1.14} width="3.72" height="3.72" fill={CREAM} />
-            {[0, 1, 2, 3].map((i) => {
+            {active.has(s) && <rect x={o[0] + 0.96} y={o[1] + 0.96} width="4.08" height="4.08" fill={INK} />}
+            {active.has(s) && <rect x={o[0] + 1.14} y={o[1] + 1.14} width="3.72" height="3.72" fill={CREAM} />}
+            {active.has(s) && [0, 1, 2, 3].map((i) => {
               const p = coinPoint(s, -1, i);
               return <rect key={i} x={p[0] - 0.25} y={p[1] - 0.25} width="0.5" height="0.5" fill={t.main} opacity="0.35" />;
             })}

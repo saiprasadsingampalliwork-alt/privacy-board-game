@@ -83,7 +83,40 @@ button { font: inherit; }
 .log { margin: 0; padding: 0; list-style: none; font-size: 15px; display: grid; gap: 2px; }
 .setting { display: flex; gap: 8px; align-items: center; font-size: 17px; cursor: pointer; }
 
-@media (min-width: 900px) { .game { width: min(100%, 620px); } .boardWrap { width: min(100%, max(360px, calc(100dvh - 465px))); } }
+/* ---------- desktop: board is the focus, panels sit around it ---------- */
+@media (min-width: 900px) {
+  .game {
+    --col: clamp(200px, 18vw, 250px);
+    --bs: min(calc(100dvh - 92px), calc(100vw - 2 * var(--col) - 96px));
+    width: 100%; height: 100dvh; min-height: 0; overflow: hidden; padding: 14px 24px; gap: 10px 24px;
+    display: grid; justify-content: center; align-content: center;
+    grid-template-columns: var(--col) var(--bs) var(--col);
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: "top top top" "b0 board b1" "notes board tray" "b3 board b2";
+  }
+  .game > .top { grid-area: top; width: calc(var(--bs) + 2 * var(--col) + 48px); justify-self: center; }
+  .table, .badgeRow { display: contents; }
+  .boardWrap { grid-area: board; width: var(--bs); min-width: 0; margin: 0; }
+  .badge { max-width: none; grid-area: auto; padding: 8px 10px; gap: 10px; }
+  .badge.empty { display: none; }
+  .badge.s0 { grid-area: b0; align-self: start; } .badge.s1 { grid-area: b1; align-self: start; }
+  .badge.s2 { grid-area: b2; align-self: end; } .badge.s3 { grid-area: b3; align-self: end; }
+  .nm { font-size: 16px; } .st { font-size: 15px; } .avatar { width: 26px; height: 26px; }
+  .notices { grid-area: notes; align-self: center; }
+  .note { font-size: 14px; padding: 8px 10px; }
+  .game { position: relative; }
+  .sheet { position: absolute; left: 24px; top: 64px; z-index: 5; width: 300px; }
+  .tray { grid-area: tray; align-self: center; margin: 0 10px 0 0; padding: 12px 14px 12px; gap: 10px; box-shadow: 7px 7px 0 var(--maroon); }
+  .trayHead { gap: 12px; padding-bottom: 10px; border-bottom-width: 3px; }
+  .die { width: 52px; height: 52px; margin: 0 6px 6px 0; box-shadow: 6px 6px 0 var(--maroon); }
+  .who { font-size: 17px; } .sub { font-size: 15px; margin-top: 2px; } .sub.small { font-size: 13px; }
+  .status { font-size: 15px; flex-basis: 100%; }
+  .btns { margin-left: 0; margin-right: 6px; gap: 10px; justify-content: flex-start; }
+  .pbtn { padding: 8px 14px; font-size: 16px; box-shadow: 4px 4px 0 var(--maroon); }
+  .pbtn.light { padding: 5px 12px; }
+  .top h1 { font-size: 26px; }
+  .winner h2 { font-size: 26px; }
+}
 @media (prefers-reduced-motion: reduce) { .ring, .badge.beat .nm { animation: none; } }
 
 /* home / online */
