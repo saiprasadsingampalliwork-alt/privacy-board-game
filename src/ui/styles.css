@@ -59,7 +59,14 @@ button { font: inherit; }
 /* ---------- the single bottom tray ---------- */
 .tray { margin-top: auto; margin-right: 10px; padding: 18px 20px 16px; border: 4px solid var(--cream); background: var(--ink); box-shadow: 10px 10px 0 var(--maroon); display: grid; gap: 14px; }
 .trayHead { display: flex; align-items: center; gap: 20px; padding-bottom: 14px; border-bottom: 4px dashed var(--cream); }
-.die { flex: none; width: 68px; height: 68px; box-shadow: 8px 8px 0 var(--maroon); margin: 0 8px 8px 0; }
+.dieWrap { flex: none; display: grid; justify-items: center; gap: 8px; margin: 0 8px 4px 0; }
+.die { display: block; padding: 0; border: 0; background: none; width: 68px; height: 68px; box-shadow: 8px 8px 0 var(--maroon); cursor: default; color: inherit; }
+.die:disabled { opacity: 1; }
+.die.ready { cursor: pointer; animation: dieBob 2.4s ease-in-out infinite; }
+.die.ready:active { animation: none; transform: translate(5px, 5px); box-shadow: 3px 3px 0 var(--maroon); }
+.die:focus-visible { outline: 3px solid var(--mustard); outline-offset: 5px; }
+.rollHint { font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--mustard); white-space: nowrap; }
+@keyframes dieBob { 50% { transform: translateY(-4px); } }
 .trayText { min-width: 0; }
 .who { font-size: 23px; font-weight: 700; line-height: 1.15; letter-spacing: .05em; text-transform: uppercase; }
 .sub { font-size: 19px; line-height: 1.3; margin: 4px 0 0; }
@@ -108,7 +115,8 @@ button { font: inherit; }
   .sheet { position: absolute; left: 24px; top: 64px; z-index: 5; width: 300px; }
   .tray { grid-area: tray; align-self: center; margin: 0 10px 0 0; padding: 12px 14px 12px; gap: 10px; box-shadow: 7px 7px 0 var(--maroon); }
   .trayHead { gap: 12px; padding-bottom: 10px; border-bottom-width: 3px; }
-  .die { width: 52px; height: 52px; margin: 0 6px 6px 0; box-shadow: 6px 6px 0 var(--maroon); }
+  .die { width: 52px; height: 52px; box-shadow: 6px 6px 0 var(--maroon); }
+  .rollHint { font-size: 12px; }
   .who { font-size: 17px; } .sub { font-size: 15px; margin-top: 2px; } .sub.small { font-size: 13px; }
   .status { font-size: 15px; flex-basis: 100%; }
   .btns { margin-left: 0; margin-right: 6px; gap: 10px; justify-content: flex-start; }
@@ -117,7 +125,7 @@ button { font: inherit; }
   .top h1 { font-size: 26px; }
   .winner h2 { font-size: 26px; }
 }
-@media (prefers-reduced-motion: reduce) { .ring, .badge.beat .nm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .die.ready, .ring, .badge.beat .nm { animation: none; } }
 
 /* ---------- home, setup, online entry, lobby ---------- */
 .setup { padding: 24px 16px; }

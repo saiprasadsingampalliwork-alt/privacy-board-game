@@ -66,3 +66,64 @@ describe('sound engine', () => {
     expect(sfx.getMuted()).toBe(false);
   });
 });
+
+describe('mute silences everything', () => {
+  it('creates no sound while muted, cuts the master gain at once, and plays again when unmuted', () => {
+    let voices = 0;
+    const masters: number[] = [];
+    const param = () => ({ value: 1, setValueAtTime: (v: number) => masters.push(v), exponentialRampToValueAtTime: () => {} });
+    const node = (): Record<string, unknown> => ({ connect: () => node(), start: () => {}, stop: () => {}, frequency: param(), gain: param(), Q: {} });
+    class FakeCtx {
+      state = 'running';
+      currentTime = 0;
+      sampleRate = 8000;
+      destination = {};
+      resume() {}
+      createGain() {
+        return node();
+      }
+      createOscillator() {
+        voices++;
+        return node();
+      }
+      createBuffer() {
+        return { getChannelData: () => new Float32Array(8000) };
+      }
+      createBufferSource() {
+        voices++;
+        return node();
+      }
+      createBiquadFilter() {
+        return node();
+      }
+    }
+    const g = globalThis as { AudioContext?: unknown };
+    const prev = g.AudioContext;
+    g.AudioContext = FakeCtx;
+    try {
+      sfx.setMuted(false);
+      sfx.play('win');
+      const audible = voices;
+      expect(audible).toBeGreaterThan(0);
+      sfx.setMuted(true);
+      expect(masters.at(-1)).toBe(0); // anything still ringing is cut
+      for (const c of ['dice', 'diceQuick', 'blip', 'hop', 'hidden', 'kill', 'smoke', 'token', 'noMove', 'void', 'win', 'turn'] as const) sfx.play(c);
+      expect(voices).toBe(audible);
+      sfx.setMuted(false);
+      sfx.play('blip');
+      expect(voices).toBeGreaterThan(audible);
+    } finally {
+      g.AudioContext = prev;
+      sfx.setMuted(false);
+    }
+  });
+});
+
+describe('dice cue', () => {
+  it('uses the long rattle with motion and the short one with reduced motion', () => {
+    const { events } = play(make({ players: 2, coins: { 0: [5] } }), roll(3));
+    const vis = visibleEventsFor(events, null);
+    expect(cues(vis)[0]).toBe('dice');
+    expect(cues(vis, true)[0]).toBe('diceQuick');
+  });
+});

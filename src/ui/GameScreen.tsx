@@ -122,7 +122,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
       ? `${rolled}${view.legalMoves.length > 0 && myTurn ? ' Pick a pawn.' : ''}`
       : online && !myTurn
         ? `Waiting for ${nameOf(currentSeat)}…`
-        : 'Tap Roll dice.';
+        : 'Roll to move.';
   const hintText =
     view.phase === 'awaitMove' && !locked && myTurn && view.legalMoves.length === 0 && myHiddenTurn
       ? online || autoReveal
@@ -130,6 +130,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         : 'Peek (hold Space), then click the coin you want to move.'
       : null;
   const who = online && myTurn ? `Your turn, ${nameOf(cur.seat)}` : `${nameOf(cur.seat)}'s turn`;
+  const canRoll = !over && view.phase === 'awaitRoll' && !locked && myTurn;
   const showPeek = !!local && hidden !== null && !autoReveal;
 
   return (
@@ -225,7 +226,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         ) : (
           <>
             <div className="trayHead">
-              <Dice dice={dir.dice} reduced={reduced} />
+              <Dice dice={dir.dice} reduced={reduced} canRoll={canRoll} onRoll={() => canRoll && actions.roll()} fallback={view.phase === 'awaitMove' ? view.roll : null} />
               <div className="trayText">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
@@ -270,11 +271,6 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
                 {view.privacy && (
                   <button className="pbtn" disabled={!view.canCancel || locked || !myTurn} onClick={() => !locked && myTurn && actions.cancel()}>
                     Cancel
-                  </button>
-                )}
-                {view.phase === 'awaitRoll' && (!online || myTurn) && (
-                  <button className="pbtn go" disabled={locked || !myTurn} onClick={() => !locked && myTurn && actions.roll()}>
-                    Roll dice
                   </button>
                 )}
               </div>

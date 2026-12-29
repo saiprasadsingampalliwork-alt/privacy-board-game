@@ -43,7 +43,7 @@ export type Step =
   | { kind: 'smoke'; seat: Seat; ms: number };
 
 /** Sound cues. Chosen only from the step kind, never from coin, square or roll. */
-export type StepCue = 'dice' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void';
+export type StepCue = 'dice' | 'diceQuick' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void';
 
 /**
  * The sound a step makes. A hidden move (yours, seen by others, or a hidden "no move") is always
@@ -53,7 +53,7 @@ export type StepCue = 'dice' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' 
 export function cueOf(step: Step): StepCue | null {
   switch (step.kind) {
     case 'dice':
-      return 'dice';
+      return step.tumble ? 'dice' : 'diceQuick';
     case 'hiddenBeat':
       return 'hidden';
     case 'burst':

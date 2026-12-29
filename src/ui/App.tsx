@@ -1,5 +1,6 @@
 import { MotionConfig, motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { sfx } from './sound';
 import { PawnIcon } from './Board';
 import { LocalGame } from './LocalGame';
 import { OnlineApp } from './OnlineApp';
@@ -17,6 +18,7 @@ export function App() {
   // Opening an invite link goes straight to the online join screen.
   const [screen, setScreen] = useState<Screen>(invite ? { kind: 'online' } : { kind: 'home' });
   const [autoReveal, setAutoReveal] = useAutoReveal();
+  useMenuBlips();
 
   const home = () => {
     if (invite) history.replaceState(null, '', location.pathname); // the link is used up
@@ -108,4 +110,23 @@ function LocalSetup({ onStart, onBack }: { onStart: (n: number) => void; onBack:
       </button>
     </main>
   );
+}
+
+/**
+ * Menu blips: one soft tick for any button press (the die and the pawns have their own sounds).
+ * It reacts only to this player's own click, so it says nothing about anyone else's move.
+ */
+function useMenuBlips() {
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      const b = t.closest('button');
+      if (!b || b.disabled || b.hasAttribute('data-roll')) return;
+      sfx.unlock();
+      sfx.play('blip');
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
 }

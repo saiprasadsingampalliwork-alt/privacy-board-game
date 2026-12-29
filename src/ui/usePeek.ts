@@ -2,7 +2,8 @@ import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 /**
  * Peek state for the hidden player.
- *  - Hold Space (anywhere) to peek. Space never activates a focused button.
+ *  - Hold Space (anywhere) to peek. While peeking is available Space never activates a focused button
+ *    (Enter still does); otherwise Space is left alone so it can press the die.
  *  - The on-screen button: hold on touch/pen, click-to-toggle with a mouse or keyboard.
  * Peek is released whenever `resetKey` changes (turn or privacy change) and when the tab loses focus.
  */
@@ -26,13 +27,14 @@ export function usePeek(enabled: boolean, resetKey: string) {
   useEffect(() => {
     const typing = (t: EventTarget | null) =>
       t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    const onDie = (t: EventTarget | null) => t instanceof HTMLElement && t.closest('[data-roll]') !== null;
     const down = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || typing(e.target)) return;
+      if (e.code !== 'Space' || typing(e.target) || (!enabled && onDie(e.target))) return;
       e.preventDefault(); // keep Space from "clicking" the focused button or scrolling
       if (enabled && !e.repeat) setHeld(true);
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || typing(e.target)) return;
+      if (e.code !== 'Space' || typing(e.target) || (!enabled && onDie(e.target))) return;
       e.preventDefault(); // buttons fire click on Space keyup
       setHeld(false);
     };

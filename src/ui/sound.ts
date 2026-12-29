@@ -7,9 +7,11 @@ import { useSyncExternalStore } from 'react';
  * from a coin, square or roll. Hidden moves, yours seen by others or "no legal move" under the smoke,
  * all use the one fixed `hidden` cue, so what an observer hears says nothing about the move.
  */
-export type Cue = 'dice' | 'hop' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void' | 'win' | 'turn';
+export type Cue = 'dice' | 'diceQuick' | 'blip' | 'hop' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void' | 'win' | 'turn';
 
 const KEY = 'ludo.muted';
+/** Overall loudness: handheld speakers are small, and this game should stay quiet. */
+const LEVEL = 0.45;
 
 type Listener = () => void;
 
@@ -38,6 +40,8 @@ class Sfx {
     } catch {
       /* storage unavailable: just not remembered */
     }
+    // Cut anything already playing, not just what starts later.
+    if (this.master && this.ctx) this.master.gain.setValueAtTime(v ? 0 : LEVEL, this.ctx.currentTime);
     this.listeners.forEach((l) => l());
   }
 
@@ -53,7 +57,7 @@ class Sfx {
     if (!Ctor) return null;
     this.ctx = new Ctor();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.7;
+    this.master.gain.value = this.muted ? 0 : LEVEL;
     this.master.connect(this.ctx.destination);
     return this.ctx;
   }
@@ -114,42 +118,57 @@ class Voice {
   }
 }
 
-/** Soft 8-bit voices: low-volume square and triangle waves, short, nothing sharp. */
+/** Classic handheld voices: square and triangle waves, short, quiet. */
+const seq = (v: Voice, notes: [number, number][], type: OscillatorType, vol: number, t0 = 0) => {
+  let t = t0;
+  for (const [f, d] of notes) {
+    if (f) v.tone(type, f, 0, t, d * 0.9, vol);
+    t += d;
+  }
+};
+
+const rattle = (v: Voice, count: number, span: number) => {
+  // clicks that start close together and slow down, like a die running out of energy
+  let t = 0;
+  for (let i = 0; i < count; i++) {
+    const gap = 0.03 + (0.085 * i) / count;
+    v.tone('square', 170 + ((i * 41) % 110), 0, t, 0.02, 0.05);
+    v.noise(t, 0.015, 0.05, 'bandpass', 2600, 0, 2);
+    t += gap;
+  }
+  // the final clack
+  const end = Math.max(t, span);
+  v.tone('square', 120, 90, end, 0.06, 0.09);
+  v.noise(end, 0.05, 0.08, 'bandpass', 1100, 0, 1.5);
+};
+
 const SOUNDS: Record<Cue, (v: Voice) => void> = {
-  // a quick run of flat blips while the die flickers
-  dice: (v) => {
-    for (let i = 0; i < 5; i++) v.tone('square', 260 + ((i * 53) % 90), 0, i * 0.15, 0.05, 0.07);
-  },
-  hop: (v) => v.tone('square', 392, 0, 0, 0.06, 0.08),
-  // Always exactly this: three even blips. No input, no variation.
+  dice: (v) => rattle(v, 12, 0.8),
+  diceQuick: (v) => rattle(v, 5, 0.22),
+  blip: (v) => v.tone('square', 740, 0, 0, 0.04, 0.045),
+  // one tiny tick for every square a pawn crosses
+  hop: (v) => v.tone('square', 1040, 0, 0, 0.022, 0.045),
+  // Always exactly this: three even soft blips. No input, no variation.
   hidden: (v) => {
-    for (const t of [0, 0.14, 0.28]) v.tone('triangle', 330, 0, t, 0.08, 0.2);
+    for (const t of [0, 0.14, 0.28]) v.tone('triangle', 330, 0, t, 0.08, 0.16);
   },
-  // a short falling run, gentle
-  kill: (v) => {
-    [392, 330, 262, 196].forEach((f, i) => v.tone('square', f, 0, i * 0.07, 0.09, 0.08));
-  },
-  // soft rising crumble
+  // short capture jingle
+  kill: (v) => seq(v, [[784, 0.07], [659, 0.07], [523, 0.07], [262, 0.2]], 'square', 0.06),
+  // pixel dissolve: a falling tune over a soft fading hiss
   smoke: (v) => {
-    [196, 247, 294, 392].forEach((f, i) => v.tone('triangle', f, 0, i * 0.12, 0.14, 0.14));
-    v.noise(0, 0.5, 0.05, 'lowpass', 900, 0);
+    seq(v, [[988, 0.11], [784, 0.11], [659, 0.11], [523, 0.11], [392, 0.11], [330, 0.11], [262, 0.2]], 'triangle', 0.13);
+    v.noise(0, 0.9, 0.04, 'lowpass', 1800, 200);
   },
-  token: (v) => {
-    v.tone('square', 523, 0, 0, 0.08, 0.07);
-    v.tone('square', 784, 0, 0.08, 0.14, 0.07);
-  },
-  noMove: (v) => v.tone('triangle', 247, 0, 0, 0.2, 0.18),
-  void: (v) => {
-    v.tone('triangle', 294, 0, 0, 0.12, 0.18);
-    v.tone('triangle', 196, 0, 0.12, 0.2, 0.18);
-  },
+  token: (v) => seq(v, [[523, 0.07], [784, 0.14]], 'square', 0.055),
+  noMove: (v) => seq(v, [[330, 0.1], [247, 0.16]], 'triangle', 0.14),
+  void: (v) => seq(v, [[392, 0.1], [294, 0.1], [196, 0.2]], 'triangle', 0.14),
+  // victory fanfare
   win: (v) => {
-    [392, 494, 587, 784].forEach((f, i) => v.tone('square', f, 0, i * 0.13, 0.2, 0.08));
+    const notes: [number, number][] = [[523, 0.11], [523, 0.11], [523, 0.11], [523, 0.3], [415, 0.3], [466, 0.3], [523, 0.13], [466, 0.1], [523, 0.55]];
+    seq(v, notes, 'square', 0.06);
+    seq(v, notes.map(([f, d]) => [f / 2, d] as [number, number]), 'triangle', 0.08);
   },
-  turn: (v) => {
-    v.tone('square', 523, 0, 0, 0.07, 0.07);
-    v.tone('square', 659, 0, 0.08, 0.1, 0.07);
-  },
+  turn: (v) => seq(v, [[659, 0.07], [880, 0.12]], 'square', 0.05),
 };
 
 export const sfx = new Sfx();
