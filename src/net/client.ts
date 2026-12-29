@@ -6,9 +6,11 @@ import type {
   GameFrameMsg,
   GameSnapshotMsg,
   JoinAck,
+  ReactionMsg,
   RoomInfo,
   ServerToClient,
 } from './protocol';
+import type { EmojiId } from '../shared/emoji';
 import type { Session } from './session';
 
 export type ConnStatus = 'connecting' | 'online' | 'reconnecting';
@@ -18,6 +20,7 @@ export interface ClientHandlers {
   room(info: RoomInfo): void;
   frame(m: GameFrameMsg): void;
   snapshot(m: GameSnapshotMsg): void;
+  reaction(m: ReactionMsg): void;
   /** The saved seat can no longer be used (room gone, or taken over from another window). */
   sessionLost(reason: string): void;
 }
@@ -57,6 +60,7 @@ export class OnlineClient {
     this.socket.on('room:update', (info) => this.h.room?.(info));
     this.socket.on('game:frame', (m) => this.h.frame?.(m));
     this.socket.on('game:snapshot', (m) => this.h.snapshot?.(m));
+    this.socket.on('game:reaction', (m) => this.h.reaction?.(m));
   }
 
   /** Sets the seat to re-join on every (re)connect. Joins now if already connected. */
@@ -117,6 +121,10 @@ export class OnlineClient {
 
   intent(i: ClientIntent): Promise<Ack> {
     return this.call('game:action', i);
+  }
+
+  react(emoji: EmojiId): Promise<Ack> {
+    return this.call('game:react', { emoji });
   }
 
   resync(): void {

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { type ConnStatus, OnlineClient } from '../net/client';
 import { netReducer } from '../net/onlineState';
 import type { ClientIntent, RoomInfo } from '../net/protocol';
+import type { EmojiId } from '../shared/emoji';
+import { REACTION_MS, type ReactionItem } from './reactions';
 import { clearResume, clearSession, loadResume, loadTabSession, saveSession, type Session } from '../net/session';
 
 /** Everything the online screens need. Holds only what the server chose to send us. */
@@ -14,6 +16,8 @@ export function useOnline() {
   const [game, dispatch] = useReducer(netReducer, null);
   const [notice, setNotice] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [reactions, setReactions] = useState<ReactionItem[]>([]);
+  const reactionId = useRef(0);
   const [busy, setBusy] = useState(false); // create/join/start in flight
   // A seat saved by this tab that we are re-joining on load.
   const [resuming, setResuming] = useState(() => loadTabSession() !== null);
@@ -29,6 +33,12 @@ export function useOnline() {
         setResuming(false);
       },
       frame: (msg) => dispatch({ kind: 'frame', msg }),
+      reaction: (m) => {
+        // Purely cosmetic: nothing here touches the game state, the frames or whose turn it is.
+        const id = ++reactionId.current;
+        setReactions((r) => [...r.slice(-11), { id, seat: m.seat, emoji: m.emoji }]);
+        setTimeout(() => setReactions((r) => r.filter((x) => x.id !== id)), REACTION_MS + 250);
+      },
       snapshot: (msg) => dispatch({ kind: 'snapshot', msg }),
       sessionLost: (reason) => {
         clearSession();
@@ -115,6 +125,12 @@ export function useOnline() {
     return false;
   }, []);
 
+  /** Sends a reaction. Returns how many ms the server wants us to wait, or 0. Errors are never shown: it is only an emoji. */
+  const react = useCallback(async (emoji: EmojiId): Promise<number> => {
+    const r = await clientRef.current?.react(emoji);
+    return r && !r.ok ? (r.retryAfterMs ?? 0) : 0;
+  }, []);
+
   const playAgain = useCallback(async () => {
     const r = await clientRef.current?.rematch();
     if (r && !r.ok) setNotice(r.message);
@@ -138,6 +154,8 @@ export function useOnline() {
     notice,
     dismissNotice: () => setNotice(null),
     sending,
+    reactions,
+    react,
     busy,
     resuming,
     resumable: loadResume(),

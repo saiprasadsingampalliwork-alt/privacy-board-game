@@ -1,6 +1,8 @@
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { type MutableRefObject, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { BOARDS, RING6, type Seat, type ViewState } from '../engine';
+import { ReactionLayer } from './ReactionLayer';
+import type { ReactionItem } from './reactions';
 import { Burst, Defs, Plus, Sprite, StackMark, type SpriteMotion, stackedMovables, stepped } from './Board';
 import type { Pt } from './geometry';
 import { SEAT_COLORS } from './geometry';
@@ -38,6 +40,8 @@ export function RingBoard({
   portrait,
   apiRef,
   onMove,
+  reactions = [],
+  onOffscreen = () => {},
 }: {
   view: ViewState;
   peeking: boolean;
@@ -46,6 +50,8 @@ export function RingBoard({
   portrait: boolean;
   apiRef: MutableRefObject<BoardApi | null>;
   onMove: (coin: number) => void;
+  reactions?: ReactionItem[];
+  onOffscreen?: (id: number) => void;
 }) {
   const hiddenSeat = view.privacy && !view.privacy.exposed ? view.privacy.seat : null;
   const active = new Set(view.players.map((p) => p.seat));
@@ -268,6 +274,15 @@ export function RingBoard({
       {bursts.map((b) => (
         <Burst key={b.id} pt={b.pt} color={b.color} reduced={reduced} />
       ))}
+      <ReactionLayer
+        reactions={reactions}
+        yardOf={(seat) => {
+          const ps = [0, 1, 2, 3].map((k) => turn(ringCoinPoint(seat, -1, k), portrait));
+          return [(ps[0]![0] + ps[1]![0] + ps[2]![0] + ps[3]![0]) / 4, (ps[0]![1] + ps[1]![1] + ps[2]![1] + ps[3]![1]) / 4];
+        }}
+        reduced={reduced}
+        onOffscreen={onOffscreen}
+      />
     </svg>
   );
 }

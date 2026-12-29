@@ -1,10 +1,13 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { lazy, type MutableRefObject, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, type MutableRefObject, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BOARDS, RING6, type Seat, type ViewState } from '../engine';
 import type { ConnStatus } from '../net/client';
 import type { Pause } from '../net/protocol';
 import type { Frame } from '../shared/frame';
+import { EMOJI_IDS, EMOJI_COOLDOWN_MS, type EmojiId } from '../shared/emoji';
 import { Board } from './Board';
+import { EMOJI_LABEL, EmojiIcon } from './emojiArt';
+import { REACTION_MS, type ReactionItem, useHideEmojis } from './reactions';
 import { RingBoard } from './RingBoard';
 import { Dice } from './Dice';
 import { SEAT_COLORS, SEAT_NAMES } from './geometry';
@@ -47,6 +50,9 @@ export interface GameScreenProps {
     /** An action has been sent and its result has not arrived yet. */
     sending: boolean;
     status: ConnStatus;
+    /** Emoji reactions in flight (cosmetic only), and how to send one. Resolves to ms to wait, or 0. */
+    reactions: ReactionItem[];
+    react(emoji: EmojiId): Promise<number>;
   };
   onExit(): void;
   exitLabel: string;
@@ -110,10 +116,24 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
   const [muted, setMuted] = useMuted();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  // Emoji reactions (online only). Hiding them also silences them; the sound mute covers their sound.
+  const [hideEmojis, setHideEmojis] = useHideEmojis();
+  const reactions = online && !hideEmojis ? online.reactions : [];
+  const [offscreen, setOffscreen] = useState<ReadonlySet<number>>(new Set());
+  const onOffscreen = useCallback((id: number) => setOffscreen((s) => new Set(s).add(id)), []);
+  const heard = useRef(new Set<number>());
+  useEffect(() => {
+    for (const r of reactions) {
+      if (heard.current.has(r.id)) continue;
+      heard.current.add(r.id);
+      sfx.play('emoji');
+    }
+  }, [reactions]);
+
   const ring = view.board === 'ring6';
   const portrait = usePortrait();
   const badge = (seat: Seat) => (
-    <Badge key={seat} seat={seat} view={view} nameOf={nameOf} online={online} tokenPulse={dir.tokenPulse} notice={dir.notice} />
+    <Badge key={seat} seat={seat} view={view} nameOf={nameOf} online={online} tokenPulse={dir.tokenPulse} notice={dir.notice} popups={reactions.filter((r) => r.seat === seat && offscreen.has(r.id))} reduced={reduced} />
   );
   const mine = !online || online.mySeat === cur.seat;
   const rolled = view.phase === 'awaitMove' ? `${mine ? 'You' : nameOf(cur.seat)} rolled a ${view.roll}.` : null;
@@ -145,17 +165,20 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
           </svg>
         </button>
         <h1>Privacy Ludo</h1>
-        <button
-          className="roundbtn"
-          aria-pressed={muted}
-          aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-          onClick={() => setMuted(!muted)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" />
-            {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />}
-          </svg>
-        </button>
+        <div className="topRight">
+          {online && !hideEmojis && <EmojiPicker react={online.react} />}
+          <button
+            className="roundbtn"
+            aria-pressed={muted}
+            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+            onClick={() => setMuted(!muted)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" />
+              {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />}
+            </svg>
+          </button>
+        </div>
       </header>
       {menuOpen && (
         <div className="sheet" role="menu">
@@ -163,6 +186,12 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
             <label className="setting">
               <input type="checkbox" checked={local.autoReveal} onChange={(e) => local.setAutoReveal(e.target.checked)} />
               Auto-reveal on own turn
+            </label>
+          )}
+          {online && (
+            <label className="setting">
+              <input type="checkbox" checked={hideEmojis} onChange={(e) => setHideEmojis(e.target.checked)} />
+              Hide emojis
             </label>
           )}
           <ol className="log">
@@ -182,7 +211,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
           {/* clockwise round the ring: the first three seats along the top, the other three back along the bottom */}
           <div className="badgeRow ringRow">{RING6.order.slice(0, 3).map(badge)}</div>
           <section className="boardWrap ringWrap">
-            <RingBoard view={view} peeking={revealed} locked={locked} reduced={reduced} portrait={portrait} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} />
+            <RingBoard view={view} peeking={revealed} locked={locked} reduced={reduced} portrait={portrait} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} reactions={reactions} onOffscreen={onOffscreen} />
           </section>
           <div className="badgeRow ringRow">{[...RING6.order.slice(3)].reverse().map(badge)}</div>
         </div>
@@ -193,7 +222,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
             {badge(1)}
           </div>
           <section className="boardWrap">
-            <Board view={view} peeking={revealed} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} />
+            <Board view={view} peeking={revealed} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} reactions={reactions} onOffscreen={onOffscreen} />
           </section>
           <div className="badgeRow">
             {badge(3)}
@@ -379,6 +408,8 @@ function Badge({
   notice,
   nameOf,
   online,
+  popups,
+  reduced,
 }: {
   seat: Seat;
   view: ViewState;
@@ -386,6 +417,9 @@ function Badge({
   notice: { seat?: number } | null;
   nameOf: (s: Seat) => string;
   online?: GameScreenProps['online'];
+  /** Reactions from this seat whose yard is off screen: shown here instead. */
+  popups: ReactionItem[];
+  reduced: boolean;
 }) {
   const p = view.players.find((x) => x.seat === seat);
   if (!p) return <div className={`badge empty s${seat}`} aria-hidden />;
@@ -424,6 +458,64 @@ function Badge({
           )}
         </AnimatePresence>
       </span>
+      {popups.map((r) => (
+        <motion.span
+          key={r.id}
+          className="badgePop"
+          aria-hidden
+          initial={{ opacity: 0, y: 6, scale: reduced ? 1 : 0.4 }}
+          animate={reduced ? { opacity: [0, 1, 1, 0] } : { opacity: [0, 1, 1, 0], y: [6, -4, -26], scale: [0.4, 1.15, 1] }}
+          transition={{ duration: REACTION_MS / 1000, ease: 'linear', times: reduced ? [0, 0.1, 0.7, 1] : undefined }}
+        >
+          <EmojiIcon id={r.emoji} size={28} />
+        </motion.span>
+      ))}
+    </div>
+  );
+}
+
+/** One small button that opens the six reactions. Always available online, on anyone's turn. */
+function EmojiPicker({ react }: { react: (e: EmojiId) => Promise<number> }) {
+  const [open, setOpen] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open]);
+
+  const wait = (ms: number) => {
+    setWaiting(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setWaiting(false), ms);
+  };
+  const send = (e: EmojiId) => {
+    setOpen(false);
+    wait(EMOJI_COOLDOWN_MS); // the server enforces it; this just keeps the buttons honest
+    void react(e).then((retry) => retry > 0 && wait(retry));
+  };
+
+  return (
+    <div className="emojiWrap">
+      <button className="roundbtn" aria-label="Send a reaction" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)}>
+        <EmojiIcon id="laugh" size={22} />
+      </button>
+      {open && (
+        <>
+          <div className="emojiScrim" onClick={() => setOpen(false)} aria-hidden />
+          <div className="emojiPicker" role="group" aria-label="Reactions">
+            {EMOJI_IDS.map((id) => (
+              <button key={id} className="emojiBtn" disabled={waiting} aria-label={EMOJI_LABEL[id]} onClick={() => send(id)}>
+                <EmojiIcon id={id} size={34} />
+              </button>
+            ))}
+            {waiting && <span className="emojiWait">wait a moment…</span>}
+          </div>
+        </>
+      )}
     </div>
   );
 }

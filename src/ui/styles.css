@@ -255,3 +255,19 @@ button { font: inherit; }
 .setup.online .coinChoice .row { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 .setup.online .coinChoice .btn { flex: 1 1 140px; margin: 0 6px 6px 0; padding: 8px 10px; font-size: 16px; }
 .setup.online .coinChoice .hint { margin: 4px 0; }
+
+/* ---------- emoji reactions (online only) ---------- */
+.topRight { display: flex; gap: 8px; justify-content: flex-end; }
+.top:has(.emojiWrap) { grid-template-columns: 40px 1fr 88px; }
+.emojiWrap { position: relative; }
+.emojiScrim { position: fixed; inset: 0; z-index: 20; background: transparent; }
+.emojiPicker { position: absolute; z-index: 21; top: 52px; right: -48px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; border: 4px solid var(--cream); background: var(--ink); box-shadow: 6px 6px 0 var(--maroon); }
+.emojiBtn { width: 52px; height: 52px; display: grid; place-items: center; padding: 0; border: 3px solid transparent; background: var(--ink); cursor: pointer; }
+.emojiBtn:hover:not(:disabled), .emojiBtn:focus-visible { border-color: var(--cream); outline: none; }
+.emojiBtn:active:not(:disabled) { background: var(--maroon); }
+.emojiBtn:disabled { opacity: .35; cursor: default; }
+.emojiWait { grid-column: 1 / -1; text-align: center; font-size: 14px; color: var(--dim); }
+.badge { position: relative; }
+.badgePop { position: absolute; left: 10px; top: -6px; pointer-events: none; z-index: 5; }
+.roundbtn svg.emojiSvg { fill: none; stroke: none; width: auto; height: auto; }
+.badgePop { padding: 3px; background: var(--cream); border: 3px solid var(--ink); }

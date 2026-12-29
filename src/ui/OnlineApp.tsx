@@ -41,6 +41,8 @@ export function OnlineApp({ inviteCode, onExit }: { inviteCode: string | null; o
           },
           onPlayAgain: () => void o.playAgain(),
           sending: o.sending,
+          reactions: o.reactions,
+          react: o.react,
           status: o.status,
         }}
         onExit={() => {

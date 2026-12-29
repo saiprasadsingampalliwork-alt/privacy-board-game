@@ -11,6 +11,10 @@ import {
   TRACK_CELLS,
 } from './geometry';
 import { CREAM, INK, TONES } from './palette';
+import { ReactionLayer } from './ReactionLayer';
+import type { ReactionItem } from './reactions';
+
+const noop = () => {};
 import { sfx } from './sound';
 import type { BoardApi } from './useDirector';
 
@@ -419,9 +423,18 @@ interface Props {
   reduced: boolean;
   apiRef: MutableRefObject<BoardApi | null>;
   onMove: (coin: number) => void;
+  /** Online only: emoji reactions to float up out of the senders' yards. */
+  reactions?: ReactionItem[];
+  onOffscreen?: (id: number) => void;
 }
 
-export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props) {
+/** The middle of a seat's yard, where its reactions pop out. */
+export const yardCentre = (seat: Seat): Pt => {
+  const ps = [0, 1, 2, 3].map((k) => coinPoint(seat, -1, k));
+  return [(ps[0]![0] + ps[1]![0] + ps[2]![0] + ps[3]![0]) / 4, (ps[0]![1] + ps[1]![1] + ps[2]![1] + ps[3]![1]) / 4];
+};
+
+export function Board({ view, peeking, locked, reduced, apiRef, onMove, reactions = [], onOffscreen = noop }: Props) {
   const hiddenSeat = view.privacy && !view.privacy.exposed ? view.privacy.seat : null;
   const active = new Set(view.players.map((p) => p.seat));
   const cur = view.players[view.current]!;
@@ -611,6 +624,7 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
       {bursts.map((b) => (
         <Burst key={b.id} pt={b.pt} color={b.color} reduced={reduced} />
       ))}
+      <ReactionLayer reactions={reactions} yardOf={yardCentre} reduced={reduced} onOffscreen={onOffscreen} />
     </svg>
   );
 }

@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
  * from a coin, square or roll. Hidden moves, yours seen by others or "no legal move" under the smoke,
  * all use the one fixed `hidden` cue, so what an observer hears says nothing about the move.
  */
-export type Cue = 'dice' | 'diceQuick' | 'blip' | 'hop' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void' | 'win' | 'turn';
+export type Cue = 'dice' | 'diceQuick' | 'blip' | 'hop' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void' | 'win' | 'turn' | 'emoji';
 
 const KEY = 'ludo.muted';
 /** Overall loudness: handheld speakers are small, and this game should stay quiet. */
@@ -170,6 +170,8 @@ const SOUNDS: Record<Cue, (v: Voice) => void> = {
     seq(v, notes.map(([f, d]) => [f / 2, d] as [number, number]), 'triangle', 0.08);
   },
   turn: (v) => seq(v, [[659, 0.07], [880, 0.12]], 'square', 0.05),
+  // a tiny soft pop for a reaction
+  emoji: (v) => v.tone('triangle', 520, 880, 0, 0.07, 0.08),
 };
 
 export const sfx = new Sfx();

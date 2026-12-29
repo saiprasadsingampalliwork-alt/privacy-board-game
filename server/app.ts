@@ -130,6 +130,13 @@ export function createApp(
       ack(service.handleIntent(code, memberId, intent));
     });
 
+    socket.on('game:react', (req, ack) => {
+      if (typeof ack !== 'function') return;
+      const { code, memberId } = socket.data;
+      if (!code || !memberId) return ack({ ok: false, error: 'not_in_room', message: 'Join a room first.' });
+      ack(service.react(code, memberId, req?.emoji));
+    });
+
     socket.on('game:resync', () => {
       const { code, memberId } = socket.data;
       if (code && memberId) service.resync(code, memberId);

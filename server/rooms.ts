@@ -31,6 +31,7 @@ import type {
   ServerToClient,
 } from '../src/net/protocol';
 import { describeEvent } from '../src/shared/describe';
+import { EMOJI_COOLDOWN_MS, isEmojiId } from '../src/shared/emoji';
 import type { ServerConfig } from './config';
 import { RateLimiter } from './rateLimit';
 
@@ -107,6 +108,8 @@ export class RoomService {
   private createLimiter: RateLimiter;
   private attemptLimiter: RateLimiter;
   private failLimiter: RateLimiter;
+  /** Last reaction time per member, for the one-per-3-seconds rule. */
+  private lastReaction = new Map<string, number>();
 
   constructor(
     private send: Send,
@@ -322,6 +325,30 @@ export class RoomService {
 
   // ---------- the game ----------
 
+  /**
+   * An emoji reaction. Does not touch the game, the sequence number or the log. The sender is taken from
+   * the seat the server holds for this member, and only the six known ids are accepted.
+   */
+  react(code: string, memberId: string, emoji: unknown): Ack {
+    const room = this.rooms.get(code);
+    const member = room?.members.find((m) => m.id === memberId);
+    if (!room || !member) return fail('not_in_room', 'You are not in this room.');
+    if (!isEmojiId(emoji)) return fail('bad_request', 'Unknown reaction.');
+    if ((room.phase !== 'playing' && room.phase !== 'over') || member.seat === null) {
+      return fail('wrong_phase', 'Reactions are only for a running game.');
+    }
+    const now = this.deps.now();
+    const last = this.lastReaction.get(member.id);
+    if (last !== undefined && now - last < EMOJI_COOLDOWN_MS) {
+      return fail('rate_limited', 'One reaction every 3 seconds.', EMOJI_COOLDOWN_MS - (now - last));
+    }
+    this.lastReaction.set(member.id, now);
+    for (const m of room.members) {
+      if (m.connected) this.send(m.id, 'game:reaction', { seat: member.seat, emoji });
+    }
+    return { ok: true };
+  }
+
   handleIntent(code: string, memberId: string, intent: ClientIntent): Ack {
     const room = this.rooms.get(code);
     const member = room?.members.find((m) => m.id === memberId);
@@ -471,6 +498,7 @@ export class RoomService {
     if (member.lobbyTimer) clearTimeout(member.lobbyTimer);
     if (member.graceTimer) clearTimeout(member.graceTimer);
     room.members = room.members.filter((m) => m !== member);
+    this.lastReaction.delete(member.id);
     if (room.members.length === 0) return void this.deleteRoom(room);
     if (room.hostId === member.id) room.hostId = (room.members.find((m) => m.connected) ?? room.members[0]!).id;
     this.broadcastRoom(room);
@@ -480,6 +508,7 @@ export class RoomService {
     for (const m of room.members) {
       if (m.lobbyTimer) clearTimeout(m.lobbyTimer);
       if (m.graceTimer) clearTimeout(m.graceTimer);
+      this.lastReaction.delete(m.id);
     }
     if (room.skipTimer) clearTimeout(room.skipTimer);
     this.rooms.delete(room.code);

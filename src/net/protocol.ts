@@ -1,4 +1,5 @@
 import type { Seat, ViewEvent, ViewState } from '../engine';
+import type { EmojiId } from '../shared/emoji';
 
 /**
  * Messages between client and server. Nothing here can carry raw game state:
@@ -64,6 +65,12 @@ export interface GameFrameMsg {
   autoMove: boolean;
 }
 
+/** A reaction, as everyone in the room sees it. The sender is the seat the server knows, never a claim by the client. */
+export interface ReactionMsg {
+  seat: Seat;
+  emoji: EmojiId;
+}
+
 export interface GameSnapshotMsg {
   seq: number;
   view: ViewState;
@@ -104,10 +111,13 @@ export interface ClientToServer {
   'room:rematch': (ack: (r: Ack) => void) => void;
   'game:action': (intent: ClientIntent, ack: (r: Ack) => void) => void;
   'game:resync': () => void;
+  /** Emoji reaction. Allowed at any time during a game, whoever's turn it is. Never touches the game. */
+  'game:react': (req: { emoji: EmojiId }, ack: (r: Ack) => void) => void;
 }
 
 export interface ServerToClient {
   'room:update': (info: RoomInfo) => void;
   'game:frame': (msg: GameFrameMsg) => void;
   'game:snapshot': (msg: GameSnapshotMsg) => void;
+  'game:reaction': (msg: ReactionMsg) => void;
 }
