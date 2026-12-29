@@ -1,0 +1,16 @@
+# Render Blueprint: one Node web service serving the built client and Socket.IO on one origin.
+services:
+  - type: web
+    name: ludo-privacy
+    runtime: node
+    plan: free            # free is fine to try; it sleeps when idle and wipes rooms (see DEPLOY.md)
+    numInstances: 1       # rooms live in memory: NEVER scale beyond one instance
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY_HOPS   # Render's proxy is the one hop in front of us (see DEPLOY.md)
+        value: "1"

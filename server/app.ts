@@ -1,9 +1,11 @@
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import type { Ack, ClientIntent, ClientToServer, JoinAck, ServerToClient } from '../src/net/protocol';
+import { hopsFromEnv, resolveClientIp } from './clientIp';
 import { type ServerConfig, defaultConfig } from './config';
 import { RateLimiter } from './rateLimit';
 import { type Deps, defaultDeps, RoomService } from './rooms';
+import { createStaticHandler } from './static';
 
 type GameSocket = Socket<ClientToServer, ServerToClient, Record<string, never>, { code?: string; memberId?: string }>;
 
@@ -17,21 +19,24 @@ export interface RunningServer {
 
 const bad = (message: string): Ack => ({ ok: false, error: 'bad_request', message });
 
-function clientIp(socket: GameSocket): string {
-  if (process.env.TRUST_PROXY) {
-    const fwd = socket.handshake.headers['x-forwarded-for'];
-    const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return socket.handshake.address;
+function clientIp(socket: GameSocket, hops: number): string {
+  return resolveClientIp(socket.handshake.address, socket.handshake.headers['x-forwarded-for'], hops);
 }
 
-export function createApp(cfg: ServerConfig = defaultConfig, deps: Deps = defaultDeps): RunningServer {
+export function createApp(
+  cfg: ServerConfig = defaultConfig,
+  deps: Deps = defaultDeps,
+  opts: { staticDir?: string; trustedHops?: number } = {},
+): RunningServer {
+  const hops = opts.trustedHops ?? hopsFromEnv();
+  const serveStatic = opts.staticDir ? createStaticHandler(opts.staticDir) : null;
+  // Socket.IO attaches its own listener for /socket.io/; this handler sees everything else.
   const http = createHttpServer((req, res) => {
     if (req.url === '/healthz') {
-      res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+      res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('ok');
       return;
     }
+    if (serveStatic?.(req, res)) return;
     res.writeHead(404).end();
   });
 
@@ -59,7 +64,8 @@ export function createApp(cfg: ServerConfig = defaultConfig, deps: Deps = defaul
 
   io.on('connection', (raw) => {
     const socket = raw as GameSocket;
-    const ip = clientIp(socket);
+    const ip = clientIp(socket, hops);
+    if (process.env.DEBUG_CLIENT_IP) console.log(`[ip] resolved=${ip} peer=${socket.handshake.address} hops=${hops} xff=${String(socket.handshake.headers['x-forwarded-for'] ?? '')}`);
 
     const bind = (r: JoinAck): JoinAck => {
       if (r.ok) {
