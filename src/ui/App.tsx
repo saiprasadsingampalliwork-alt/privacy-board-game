@@ -1,11 +1,12 @@
 import { MotionConfig, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { sfx } from './sound';
+import { coinsAllowed, defaultCoins } from '../engine';
 import { PawnIcon } from './Board';
 import { LocalGame } from './LocalGame';
 import { OnlineApp } from './OnlineApp';
 
-type Screen = { kind: 'home' } | { kind: 'localSetup' } | { kind: 'local'; players: number } | { kind: 'online' };
+type Screen = { kind: 'home' } | { kind: 'localSetup' } | { kind: 'local'; players: number; coins?: number } | { kind: 'online' };
 
 /** An invite link looks like /?room=ABC234. */
 function inviteFromUrl(): string | null {
@@ -29,12 +30,13 @@ export function App() {
     <MotionConfig reducedMotion="user">
       {screen.kind === 'home' && <Home onLocal={() => setScreen({ kind: 'localSetup' })} onOnline={() => setScreen({ kind: 'online' })} />}
       {screen.kind === 'localSetup' && (
-        <LocalSetup onStart={(players) => setScreen({ kind: 'local', players })} onBack={() => setScreen({ kind: 'home' })} />
+        <LocalSetup onStart={(players, coins) => setScreen({ kind: 'local', players, coins })} onBack={() => setScreen({ kind: 'home' })} />
       )}
       {screen.kind === 'local' && (
         <LocalGame
-          key={screen.players}
+          key={`${screen.players}-${screen.coins}`}
           players={screen.players}
+          coins={screen.coins}
           autoReveal={autoReveal}
           setAutoReveal={setAutoReveal}
           onExit={() => setScreen({ kind: 'localSetup' })}
@@ -93,7 +95,38 @@ function Home({ onLocal, onOnline }: { onLocal: () => void; onOnline: () => void
   );
 }
 
-function LocalSetup({ onStart, onBack }: { onStart: (n: number) => void; onBack: () => void }) {
+/** Rough length of a game with sensible play, from the seeded simulations in PLAN-more-players.md. */
+const MINUTES: Record<number, Record<number, number>> = { 5: { 2: 22, 3: 42, 4: 66 }, 6: { 2: 30, 3: 55, 4: 95 } };
+const COIN_LABEL: Record<number, string> = { 2: 'Short', 3: 'Standard', 4: 'Long' };
+
+function LocalSetup({ onStart, onBack }: { onStart: (n: number, coins?: number) => void; onBack: () => void }) {
+  const [ring, setRing] = useState<number | null>(null);
+  const [coins, setCoins] = useState(3);
+  if (ring !== null) {
+    return (
+      <main className="setup">
+        <h1>{ring} players</h1>
+        <p className="tag">Coins each</p>
+        <div className="row center coinChoice" role="radiogroup" aria-label="Coins each">
+          {coinsAllowed(ring).map((c) => (
+            <button key={c} role="radio" aria-checked={coins === c} className={`btn${coins === c ? ' primary' : ' ghost'}`} onClick={() => setCoins(c)}>
+              {c} coins · {COIN_LABEL[c]}
+              <small>about {MINUTES[ring]![c]} min</small>
+            </button>
+          ))}
+        </div>
+        <p className="hint small">Times are rough, with everyone playing sensibly.</p>
+        <div className="row center startRow">
+          <button className="btn primary big" onClick={() => onStart(ring, coins)}>
+            Start
+          </button>
+        </div>
+        <button className="btn ghost" onClick={() => setRing(null)}>
+          Back
+        </button>
+      </main>
+    );
+  }
   return (
     <main className="setup">
       <h1>Local game</h1>
@@ -101,6 +134,18 @@ function LocalSetup({ onStart, onBack }: { onStart: (n: number) => void; onBack:
       <div className="row center">
         {[2, 3, 4].map((n) => (
           <button key={n} className="btn primary" onClick={() => onStart(n)}>
+            {n} players
+          </button>
+        ))}
+        {[5, 6].map((n) => (
+          <button
+            key={n}
+            className="btn primary"
+            onClick={() => {
+              setCoins(defaultCoins(n));
+              setRing(n);
+            }}
+          >
             {n} players
           </button>
         ))}

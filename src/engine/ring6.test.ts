@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   boardForPlayers,
+  coinsAllowed,
+  defaultCoins,
   CROSS4,
   createGame,
   createRng,
@@ -48,6 +50,35 @@ describe('board choice', () => {
     expect(seatsFor(6)).toEqual([0, 1, 4, 2, 3, 5]);
     expect(seatsFor(5)).toEqual([0, 1, 4, 2, 3]);
     expect(createGame(6).players.map((p) => p.seat)).toEqual([0, 1, 4, 2, 3, 5]);
+  });
+});
+
+describe('coins per player', () => {
+  it('defaults to 4 on the 4-player board and 3 on the ring, with 2 or 4 as options there', () => {
+    for (const n of [2, 3, 4]) {
+      expect(coinsAllowed(n)).toEqual([4]);
+      expect(createGame(n).players.every((p) => p.coins.length === 4)).toBe(true);
+    }
+    for (const n of [5, 6]) {
+      expect(coinsAllowed(n)).toEqual([2, 3, 4]);
+      expect(defaultCoins(n)).toBe(3);
+      expect(createGame(n).players.every((p) => p.coins.length === 3)).toBe(true);
+      for (const c of [2, 3, 4]) expect(createGame(n, c).players.every((p) => p.coins.length === c)).toBe(true);
+    }
+    expect(() => createGame(4, 3)).toThrow();
+    expect(() => createGame(6, 1)).toThrow();
+    expect(() => createGame(6, 5)).toThrow();
+  });
+  it('a player wins when all their coins (2, 3 or 4) are home, and not before', () => {
+    for (const c of [2, 3, 4]) {
+      const g = createGame(6, c);
+      const coins = Array.from({ length: c }, (_, i) => (i === 0 ? RING6.finished - 1 : RING6.finished));
+      const s: GameState = { ...g, players: g.players.map((p, i) => (i === 0 ? { ...p, coins } : p)) };
+      const rolled = reduce(s, { type: 'ROLL', value: 1 });
+      if (!rolled.ok) throw new Error(rolled.error);
+      const r = reduce(rolled.state, { type: 'MOVE', coin: 0 });
+      expect(r.ok && r.state.winner).toBe(0);
+    }
   });
 });
 
@@ -212,9 +243,9 @@ function check(s: GameState, ctx: string) {
   }
 }
 
-function playGame(seed: number, n: 5 | 6, stats: Stats) {
+function playGame(seed: number, n: 5 | 6, stats: Stats, coins?: number) {
   const rng = createRng(seed);
-  let s = createGame(n);
+  let s = createGame(n, coins);
   let turnStartCoins = s.players.map((p) => [...p.coins]);
   let steps = 0;
   while (s.phase !== 'over') {
@@ -281,6 +312,12 @@ describe('seeded 5 and 6 player simulation', () => {
     expect(stats.rollbacks).toBeGreaterThan(50);
     expect(stats.rollbacksWhileHidden).toBeGreaterThan(0);
     expect(stats.tokensExpired).toBeGreaterThan(0);
+  }, 120_000);
+  it.each([2, 4])('plays 60 games each at 5 and 6 players with %i coins per player', (coins) => {
+    const stats = fresh();
+    for (const n of [5, 6] as const) for (let seed = 1; seed <= 60; seed++) playGame(seed, n, stats, coins);
+    expect(stats.activations).toBeGreaterThan(20);
+    expect(stats.rollbacks).toBeGreaterThan(5);
   }, 120_000);
   it('is deterministic for a given seed', () => {
     expect(playGame(7, 6, fresh())).toEqual(playGame(7, 6, fresh()));

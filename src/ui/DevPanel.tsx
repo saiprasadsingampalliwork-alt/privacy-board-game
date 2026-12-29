@@ -7,9 +7,9 @@ import { type DevPatch, parseRolls, PRESETS } from './devState';
 import { SEAT_COLORS, SEAT_NAMES } from './geometry';
 import type { DevTools } from './useGame';
 
-const parseCoins = (text: string): number[] | null => {
+const parseCoins = (text: string, count: number): number[] | null => {
   const nums = text.split(/[\s,]+/).filter(Boolean).map(Number);
-  return nums.length === 4 && nums.every((n) => Number.isInteger(n)) ? nums : null;
+  return nums.length === count && nums.every((n) => Number.isInteger(n)) ? nums : null;
 };
 
 export default function DevPanel({ dev }: { dev: DevTools }) {
@@ -45,8 +45,8 @@ export default function DevPanel({ dev }: { dev: DevTools }) {
   const apply = () => {
     const c: Partial<Record<Seat, number[]>> = {};
     for (const s of snap.seats) {
-      const parsed = parseCoins(coins[s] ?? snap.coins[s]!.join(','));
-      if (!parsed) return setMsg(`${SEAT_NAMES[s]}: enter 4 whole numbers`);
+      const parsed = parseCoins(coins[s] ?? snap.coins[s]!.join(','), snap.coins[s]!.length);
+      if (!parsed) return setMsg(`${SEAT_NAMES[s]}: enter whole numbers, one per coin`);
       c[s] = parsed;
     }
     const sel = privSeat ?? (snap.privacy ? snap.privacy.seat : 'none');
@@ -102,7 +102,7 @@ export default function DevPanel({ dev }: { dev: DevTools }) {
 
       <div className="devSec">Coins: -1 base · 0–50 track · 51–55 home column · 56 home</div>
       {snap.seats.map((s) => {
-        const parsed = parseCoins(coins[s] ?? '') ?? snap.coins[s]!;
+        const parsed = parseCoins(coins[s] ?? '', snap.coins[s]!.length) ?? snap.coins[s]!;
         return (
           <div key={s} className="devRow">
             <span className="dot" style={{ background: SEAT_COLORS[s] }} />

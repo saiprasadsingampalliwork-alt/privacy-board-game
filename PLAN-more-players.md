@@ -145,3 +145,21 @@ Seat order clockwise: Red, Green, Violet, Yellow, Blue, Orange (seat ids 0, 1, 4
 - `GameState.board` is chosen from the player count; `reduce`, legal moves, kills, safe squares, win, three-sixes rollback and `visibleStateFor` all read the spec instead of hard-coded numbers. The old helpers (`trackSquare`, `startSquare`, `isOnBoard`, ...) remain as the 4-player shortcuts.
 - Seats widened to 0-5; names and colours added (Violet, Orange). No screen for the ring yet: that is stage 2 (`src/ui/ringLayout.ts` holds the grid layout as data, and its test proves it matches the rules numbers).
 - Not in this stage: server `maxPlayers`, lobby text, UI board, 7-8 players.
+
+## 11. Coins per player on the ring: simulated game lengths
+
+`npx tsx scripts/game-length.ts` plays 200 seeded games per row (privacy activated 60% of the time when possible). "Sensible" prefers kills, getting out, finishing and advancing; "random" picks any legal move. Time assumes about 4 s per roll (a roll plus its move and animation), as in the earlier 2-4 player estimate.
+
+| Game | Rolls (sensible) | ~Minutes (sensible) | ~Minutes (random) | 90th percentile (sensible) |
+|---|---|---|---|---|
+| 4 players, 4 coins (today) | 466 | 31 | 28 | 41 |
+| 5 players, 2 coins | 330 | 22 | 20 | 29 |
+| 5 players, **3 coins** | 630 | **42** | 35 | 56 |
+| 5 players, 4 coins | 985 | 66 | 54 | 85 |
+| 6 players, 2 coins | 432 | 29 | 25 | 39 |
+| 6 players, **3 coins** | 847 | **56** | 44 | 77 |
+| 6 players, 4 coins | 1424 | 95 | 70 | 126 |
+
+Reading it: 2 coins on the ring lands almost exactly on today's 4-player length (about 30 min), 3 coins is about 1.8x that, and 4 coins is a 1.5-2 hour game, too long for a casual evening. 3 coins stays the default, as decided: it keeps the "choose which pawn to move" tension that 2 coins loses, at a length (40-55 min) that is long but reasonable for 5-6 people. 2 coins is offered as "Short", 4 as "Long". 2-4 players keep 4 coins, no option.
+
+The setup screen shows the options only for 5 and 6 players, with those rough times.

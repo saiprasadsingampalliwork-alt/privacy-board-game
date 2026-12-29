@@ -2,7 +2,6 @@ import { allHomeOn, boardForPlayers, BOARDS, type BoardSpec, CROSS4, isOnTrackOn
 import {
   type Action,
   BASE,
-  COINS_PER_PLAYER,
   type GameEvent,
   type GameState,
   type PlayerState,
@@ -15,14 +14,21 @@ export const PRIVACY_TURNS = 3;
 /** Own turns a privacy token stays usable after the turn it was earned in. */
 export const TOKEN_TURNS = 3;
 
-export function createGame(playerCount: number): GameState {
+/** Coins per player: 4 on the 4-player board, 2-4 on the ring (3 is the default there). */
+export function coinsAllowed(playerCount: number): number[] {
+  return playerCount <= 4 ? [4] : [2, 3, 4];
+}
+export const defaultCoins = (playerCount: number): number => (playerCount <= 4 ? 4 : 3);
+
+export function createGame(playerCount: number, coins: number = defaultCoins(playerCount)): GameState {
   const spec = boardForPlayers(playerCount);
+  if (!coinsAllowed(playerCount).includes(coins)) throw new Error(`${coins} coins is not allowed with ${playerCount} players`);
   const seats = seatsFor(playerCount);
   return {
     board: spec.id,
     players: seats.map((seat) => ({
       seat,
-      coins: Array<number>(COINS_PER_PLAYER).fill(BASE),
+      coins: Array<number>(coins).fill(BASE),
       hasToken: false,
       tokenTurns: 0,
     })),

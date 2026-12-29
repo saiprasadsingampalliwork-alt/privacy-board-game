@@ -1,10 +1,11 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { lazy, type MutableRefObject, Suspense, useEffect, useRef, useState } from 'react';
-import type { Seat, ViewState } from '../engine';
+import { BOARDS, RING6, type Seat, type ViewState } from '../engine';
 import type { ConnStatus } from '../net/client';
 import type { Pause } from '../net/protocol';
 import type { Frame } from '../shared/frame';
 import { Board } from './Board';
+import { RingBoard } from './RingBoard';
 import { Dice } from './Dice';
 import { SEAT_COLORS, SEAT_NAMES } from './geometry';
 import { screenReveals } from './reveal';
@@ -109,6 +110,8 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
   const [muted, setMuted] = useMuted();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const ring = view.board === 'ring6';
+  const portrait = usePortrait();
   const badge = (seat: Seat) => (
     <Badge key={seat} seat={seat} view={view} nameOf={nameOf} online={online} tokenPulse={dir.tokenPulse} notice={dir.notice} />
   );
@@ -134,7 +137,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
   const showPeek = !!local && hidden !== null && !autoReveal;
 
   return (
-    <main className="game">
+    <main className={ring ? 'game ring6' : 'game'}>
       <header className="top">
         <button className="roundbtn" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
           <svg viewBox="0 0 24 24" aria-hidden>
@@ -174,19 +177,30 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         </div>
       )}
 
-      <div className="table">
-        <div className="badgeRow">
-          {badge(0)}
-          {badge(1)}
+      {ring ? (
+        <div className="table ringTable">
+          {/* clockwise round the ring: the first three seats along the top, the other three back along the bottom */}
+          <div className="badgeRow ringRow">{RING6.order.slice(0, 3).map(badge)}</div>
+          <section className="boardWrap ringWrap">
+            <RingBoard view={view} peeking={revealed} locked={locked} reduced={reduced} portrait={portrait} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} />
+          </section>
+          <div className="badgeRow ringRow">{[...RING6.order.slice(3)].reverse().map(badge)}</div>
         </div>
-        <section className="boardWrap">
-          <Board view={view} peeking={revealed} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} />
-        </section>
-        <div className="badgeRow">
-          {badge(3)}
-          {badge(2)}
+      ) : (
+        <div className="table">
+          <div className="badgeRow">
+            {badge(0)}
+            {badge(1)}
+          </div>
+          <section className="boardWrap">
+            <Board view={view} peeking={revealed} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} />
+          </section>
+          <div className="badgeRow">
+            {badge(3)}
+            {badge(2)}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="notices">
         {online && online.status !== 'online' && (
@@ -375,7 +389,7 @@ function Badge({
 }) {
   const p = view.players.find((x) => x.seat === seat);
   if (!p) return <div className={`badge empty s${seat}`} aria-hidden />;
-  const home = p.coins.filter((c) => c === 56).length;
+  const home = p.coins.filter((c) => c === BOARDS[view.board].finished).length;
   const hid = p.coins.filter((c) => c === 'hidden').length;
   const isTurn = view.players[view.current]!.seat === seat;
   const offline = online?.offline.includes(seat) ?? false;
@@ -412,4 +426,17 @@ function Badge({
       </span>
     </div>
   );
+}
+
+/** Phones (and any narrow window) show the ring standing upright; wide windows show it lying down. */
+function usePortrait(): boolean {
+  const q = '(max-width: 899px)';
+  const [p, setP] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setP(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return p;
 }

@@ -64,8 +64,8 @@ function makeFrame(id: number, state: GameState, events: ViewEvent[], lines: Log
   return { id, plain: makeView(state, false), peek: makeView(state, true), events, lines };
 }
 
-export function init(players: number): Store {
-  const state = createGame(players);
+export function init(players: number, coins?: number): Store {
+  const state = createGame(players, coins);
   return { state, frames: [makeFrame(0, state, [], [])], nextLine: 1, devRolls: [] };
 }
 
@@ -109,8 +109,8 @@ export interface DevTools {
   setRolls(rolls: number[]): void;
 }
 
-export function useGame(players: number, peekRef: MutableRefObject<boolean>) {
-  const [store, dispatch] = useReducer(storeReducer, players, init);
+export function useGame(players: number, peekRef: MutableRefObject<boolean>, coins?: number) {
+  const [store, dispatch] = useReducer(storeReducer, undefined, () => init(players, coins));
   const act = useCallback(
     (action: Action) => dispatch({ kind: 'act', action, peeking: peekRef.current }),
     [peekRef],

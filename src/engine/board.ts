@@ -1,4 +1,4 @@
-import { BASE, type BoardId, COINS_PER_PLAYER, FINISHED, type Seat } from './types';
+import { BASE, type BoardId, FINISHED, type Seat } from './types';
 
 /**
  * A board, described only by the numbers the rules need. Geometry (where squares are drawn) lives in the UI.
@@ -66,7 +66,7 @@ export const isSafeOn = (spec: BoardSpec, square: number): boolean => spec.safe.
 export const isOnTrackOn = (spec: BoardSpec, progress: number): boolean => progress > BASE && progress < spec.finished;
 
 export const allHomeOn = (spec: BoardSpec, coins: readonly number[]): boolean =>
-  coins.length === COINS_PER_PLAYER && coins.every((c) => c === spec.finished);
+  coins.length > 0 && coins.every((c) => c === spec.finished);
 
 /** Seats used for a given player count, in turn order. 5 and 7 player games leave the last seat empty. */
 export function seatsFor(playerCount: number): Seat[] {
@@ -96,4 +96,4 @@ export const isSafeSquare = (square: number): boolean => isSafeOn(CROSS4, square
 export const SAFE_SQUARES: readonly number[] = [...CROSS4.safe].sort((a, b) => a - b);
 /** A coin is "on the track" for privacy purposes if it is out of base and not yet home (4-player board). */
 export const isOnBoard = (progress: number): boolean => isOnTrackOn(CROSS4, progress);
-export const allHome = (coins: readonly number[]): boolean => coins.length === COINS_PER_PLAYER && coins.every((c) => c === FINISHED);
+export const allHome = (coins: readonly number[]): boolean => coins.length > 0 && coins.every((c) => c === FINISHED);

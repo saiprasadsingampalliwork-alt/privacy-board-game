@@ -87,3 +87,10 @@ When the third six of a turn is rolled, everything that happened earlier in that
 - Kills, token earning, privacy start, end, exposure and re-hide, and dice rolls are public.
 - A hidden player's kill shows the kill square, which they are exposed at anyway. It does not show the hop path.
 - The engine never auto-plays a move. It only auto-passes when no coin can legally move.
+
+## 5. Five and six players (engine and local screen)
+
+- 2-4 players: the 4-player board, 4 coins each, exactly as before.
+- 5-6 players: a 6-seat ring of 78 squares (13 per seat). Seats sit clockwise Red, Green, Violet, Yellow, Blue, Orange; five players use the first five. A coin travels 77 shared squares from its start, then 3 home squares, then the finish square (80 steps).
+- Every seat has the same distance, spacing between starts (13) and safe squares (its own start, and the star 8 squares after it).
+- Coins per player on the ring: 3 by default, or 2 (short) / 4 (long), chosen before the game. A player wins when all of their coins are home. Everything else (sixes, kills, privacy, tokens, three sixes) is unchanged.

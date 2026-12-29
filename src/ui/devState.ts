@@ -3,7 +3,7 @@
  * `import.meta.env.DEV`, so production builds drop it (see `npm run verify:prod`).
  * This is the one deliberate exception, besides useGame.ts, to "UI never touches raw state".
  */
-import { type GameState, isOnBoard, type Seat } from '../engine';
+import { type GameState, isOnTrackOn, type Seat, specOf } from '../engine';
 
 export interface DevSnapshot {
   seats: Seat[];
@@ -40,9 +40,9 @@ export function applyDevPatch(prev: GameState, patch: DevPatch): DevResult {
   for (const [seatKey, coins] of Object.entries(patch.coins ?? {})) {
     const p = s.players.find((x) => x.seat === Number(seatKey));
     if (!p) return { ok: false, error: `Seat ${seatKey} is not in this game` };
-    if (!coins || coins.length !== 4) return { ok: false, error: 'Each player needs 4 coins' };
-    if (coins.some((c) => !Number.isInteger(c) || c < -1 || c > 56)) {
-      return { ok: false, error: 'Coin positions must be whole numbers from -1 to 56' };
+    if (!coins || coins.length !== p.coins.length) return { ok: false, error: `Each player needs ${p.coins.length} coins` };
+    if (coins.some((c) => !Number.isInteger(c) || c < -1 || c > specOf(s).finished)) {
+      return { ok: false, error: 'Coin positions must be whole numbers from -1 to the finish square' };
     }
     p.coins = [...coins];
   }
@@ -62,11 +62,11 @@ export function applyDevPatch(prev: GameState, patch: DevPatch): DevResult {
     else {
       const hp = s.players.find((x) => x.seat === patch.privacy!.seat);
       if (!hp) return { ok: false, error: 'Privacy seat is not in this game' };
-      if (!hp.coins.some(isOnBoard)) return { ok: false, error: 'A hidden player needs a coin on the track' };
+      if (!hp.coins.some((c) => isOnTrackOn(specOf(s), c))) return { ok: false, error: 'A hidden player needs a coin on the track' };
       if (![1, 2, 3].includes(patch.privacy.turnsLeft)) return { ok: false, error: 'Turns left must be 1–3' };
       s.privacy = { ...patch.privacy };
     }
-  } else if (s.privacy && !s.players.find((x) => x.seat === s.privacy!.seat)!.coins.some(isOnBoard)) {
+  } else if (s.privacy && !s.players.find((x) => x.seat === s.privacy!.seat)!.coins.some((c) => isOnTrackOn(specOf(s), c))) {
     return { ok: false, error: 'That would leave the hidden player with no coin on the track' };
   }
   if (patch.turn !== undefined) {

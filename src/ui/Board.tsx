@@ -16,11 +16,11 @@ import type { BoardApi } from './useDirector';
 
 const SEATS: Seat[] = [0, 1, 2, 3];
 /** Pixel-art motion moves in a few visible steps rather than smoothly. */
-const stepped = (n: number) => (p: number) => Math.min(1, Math.floor(p * n + 0.5) / n);
+export const stepped = (n: number) => (p: number) => Math.min(1, Math.floor(p * n + 0.5) / n);
 // Seats 4 and 5 only exist on the 6-player ring, which has no screen yet (next stage): placeholders.
 const BASE_ORIGIN: Record<Seat, Pt> = { 0: [0, 0], 1: [9, 0], 2: [9, 9], 3: [0, 9], 4: [0, 0], 5: [0, 0] };
 
-function Plus({ cx, cy, fill }: { cx: number; cy: number; fill: string }) {
+export function Plus({ cx, cy, fill }: { cx: number; cy: number; fill: string }) {
   return (
     <g fill={fill}>
       <rect x={cx - 0.1} y={cy - 0.3} width="0.2" height="0.6" />
@@ -68,7 +68,7 @@ function pawnRects(seat: number) {
   return out;
 }
 
-function Defs() {
+export function Defs() {
   return (
     <defs>
       {TONES.map((_, s) => (
@@ -94,7 +94,7 @@ export function PawnIcon({ seat, size = 44 }: { seat: Seat; size?: number }) {
   );
 }
 
-interface SpriteMotion {
+export interface SpriteMotion {
   x: MotionValue<number>;
   y: MotionValue<number>;
   lift: MotionValue<number>;
@@ -123,7 +123,7 @@ interface SpriteProps {
 }
 
 /** A glossy pawn. Mount/unmount fades it (the privacy fade); position changes glide. */
-function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, crumbling, reduced, registry, onMove }: SpriteProps) {
+export function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, crumbling, reduced, registry, onMove }: SpriteProps) {
   const x = useMotionValue(target[0]);
   const y = useMotionValue(target[1]);
   const lift = useMotionValue(0);
@@ -203,7 +203,7 @@ function Wisps({ color }: { color: string }) {
 }
 
 /** A gentle burst of pixels where a pawn was captured. */
-function Burst({ pt, color, reduced }: { pt: Pt; color: string; reduced: boolean }) {
+export function Burst({ pt, color, reduced }: { pt: Pt; color: string; reduced: boolean }) {
   if (reduced) return null;
   const cols = [color, CREAM, TONES[2].light, color];
   return (
