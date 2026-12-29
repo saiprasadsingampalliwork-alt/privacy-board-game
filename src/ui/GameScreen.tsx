@@ -11,6 +11,7 @@ import { screenReveals } from './reveal';
 import { useAutoMove } from './useAutoMove';
 import { type BoardApi, useDirector } from './useDirector';
 import type { DevTools } from './useGame';
+import { sfx, useMuted } from './sound';
 import { usePeek } from './usePeek';
 
 // DEV ONLY (local play): replaced by `null` in production builds, so the panel is never bundled.
@@ -39,6 +40,7 @@ export interface GameScreenProps {
     /** When the pause info arrived (ms epoch), for the countdown. */
     pauseAt: number;
     isHost: boolean;
+    roomCode: string;
     /** Leave for good. */
     onLeave(): void;
     onPlayAgain(): void;
@@ -84,8 +86,77 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
   const lines = frames.filter((f) => f.id <= dir.shownId).flatMap((f) => f.lines);
   const stalledOn = online && !over && !paused && online.offline.includes(currentSeat) ? currentSeat : null;
 
+  // Sound that depends only on public information: your own turn starting, and the game ending.
+  const myTurnNow = !!online && myTurn && !over && !paused && !dir.busy;
+  const prevMine = useRef(myTurnNow);
+  useEffect(() => {
+    if (myTurnNow && !prevMine.current) sfx.play('turn');
+    prevMine.current = myTurnNow;
+  }, [myTurnNow]);
+  const prevOver = useRef(over);
+  useEffect(() => {
+    if (over && !prevOver.current) sfx.play('win');
+    prevOver.current = over;
+  }, [over]);
+  useEffect(() => {
+    const go = () => sfx.unlock();
+    window.addEventListener('pointerdown', go, { once: true });
+    window.addEventListener('keydown', go, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', go);
+      window.removeEventListener('keydown', go);
+    };
+  }, []);
+  const [muted, setMuted] = useMuted();
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
     <main className="game">
+      <header className="topbar">
+        <div className="brand">
+          Midnight <b>Ludo</b>
+        </div>
+        {online && (
+          <div className="room">
+            <i className={online.status === 'online' ? '' : 'off'} />
+            <span>Room {online.roomCode}</span>
+          </div>
+        )}
+        <button
+          className="iconbtn"
+          aria-pressed={muted}
+          aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+          title={muted ? 'Unmute' : 'Mute'}
+          onClick={() => setMuted(!muted)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M4 9v6h4l5 4V5L8 9H4z" />
+            {muted ? <path d="M17 9l5 6M22 9l-5 6" /> : <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />}
+          </svg>
+        </button>
+        <button className="iconbtn" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </header>
+      {menuOpen && (
+        <div className="menuSheet" role="menu">
+          {local && (
+            <label className="setting">
+              <input type="checkbox" checked={local.autoReveal} onChange={(e) => local.setAutoReveal(e.target.checked)} />
+              Auto-reveal on own turn
+            </label>
+          )}
+          <button className="btn ghost" onClick={onExit}>
+            {exitLabel}
+          </button>
+          {online && <LeaveGame over={over} onLeave={online.onLeave} />}
+        </div>
+      )}
+
+      <Scoreboard view={view} tokenPulse={dir.tokenPulse} notice={dir.notice} nameOf={nameOf} online={online} />
+
       <section className="boardWrap">
         <Board view={view} peeking={revealed} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} />
         <AnimatePresence>
@@ -99,125 +170,117 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         </AnimatePresence>
       </section>
 
-      <aside className="panel">
-        {online && online.status !== 'online' && (
-          <div className="banner warn" role="status">
-            {online.status === 'connecting' ? 'Connecting…' : 'Connection lost. Reconnecting…'}
-          </div>
-        )}
-        <TurnCard view={view} dice={dir.dice} reduced={reduced} notice={dir.notice} nameOf={nameOf} you={online ? online.mySeat : null} />
-        {online && !over && online.pause && (
-          <PauseBanner pause={online.pause} at={online.pauseAt} names={online.offline.map(nameOf)} />
-        )}
-        {stalledOn !== null && online?.away.includes(stalledOn) && (
-          <div className="banner" role="status">
-            {nameOf(stalledOn)} is away. Their turn is being skipped.
-          </div>
-        )}
-        {online && !over && !paused && online.away.length > 0 && stalledOn === null && (
-          <div className="banner" role="status">
-            {online.away.map(nameOf).join(', ')} {online.away.length === 1 ? 'is' : 'are'} away: turns are skipped until they rejoin.
-          </div>
-        )}
+      <div className="side">
+        <div className="dock">
+          {online && online.status !== 'online' && (
+            <div className="banner warn" role="status">
+              {online.status === 'connecting' ? 'Connecting…' : 'Connection lost. Reconnecting…'}
+            </div>
+          )}
+          <TurnCard view={view} dice={dir.dice} reduced={reduced} notice={dir.notice} nameOf={nameOf} you={online ? online.mySeat : null} />
+          {online && !over && online.pause && (
+            <PauseBanner pause={online.pause} at={online.pauseAt} names={online.offline.map(nameOf)} />
+          )}
+          {stalledOn !== null && online?.away.includes(stalledOn) && (
+            <div className="banner" role="status">
+              {nameOf(stalledOn)} is away. Their turn is being skipped.
+            </div>
+          )}
+          {online && !over && !paused && online.away.length > 0 && stalledOn === null && (
+            <div className="banner" role="status">
+              {online.away.map(nameOf).join(', ')} {online.away.length === 1 ? 'is' : 'are'} away: turns are skipped until they rejoin.
+            </div>
+          )}
 
-        {!over && (
-          <div className="controls">
-            <button
-              className="btn primary big"
-              disabled={view.phase !== 'awaitRoll' || locked || !myTurn}
-              onClick={() => !locked && myTurn && actions.roll()}
-            >
-              {online && !myTurn ? `Waiting for ${nameOf(currentSeat)}…` : 'Roll dice'}
-            </button>
-            {view.phase === 'awaitMove' && !locked && myTurn && (
-              <p className="hint">
-                {view.legalMoves.length > 0
-                  ? 'Click a highlighted coin to move it.'
-                  : myHiddenTurn
-                    ? online || autoReveal
-                      ? 'No coin can move with this roll.'
-                      : 'Peek (hold Space), then click the coin you want to move.'
-                    : ''}
-              </p>
-            )}
-
-            {myTurn && cur.hasToken && hidden === null && !view.privacy && (
-              <button className="btn" disabled={!view.canActivate || locked} onClick={() => !locked && actions.activate()}>
-                Go private (use token)
-              </button>
-            )}
-
-            {view.privacy && (
-              <div className="privacyBox">
-                <div>
-                  <strong>{online && view.privacy.seat === online.mySeat ? 'You are' : `${nameOf(view.privacy.seat)} is`}</strong>{' '}
-                  {view.privacy.exposed ? 'exposed until the next turn' : 'hidden'} · {view.privacy.turnsLeft} turn
-                  {view.privacy.turnsLeft === 1 ? '' : 's'} left
+          {!over && (
+            <div className="controls">
+              {view.privacy && (
+                <div className="privbar">
+                  <span>
+                    <strong>{online && view.privacy.seat === online.mySeat ? 'You are' : `${nameOf(view.privacy.seat)} is`}</strong>{' '}
+                    {view.privacy.exposed ? 'exposed until the next turn' : 'hidden'} · {view.privacy.turnsLeft} turn
+                    {view.privacy.turnsLeft === 1 ? '' : 's'} left
+                  </span>
+                  <span className="pips" aria-hidden>
+                    {[0, 1, 2].map((i) => (
+                      <i key={i} className={i < view.privacy!.turnsLeft ? 'on' : ''} />
+                    ))}
+                  </span>
                 </div>
-                <div className="row">
-                  <button
-                    className="btn danger"
-                    disabled={!view.canCancel || locked || !myTurn}
-                    onClick={() => !locked && myTurn && actions.cancel()}
-                  >
+              )}
+              <div className="actions">
+                <button
+                  className="btn prim"
+                  disabled={view.phase !== 'awaitRoll' || locked || !myTurn}
+                  onClick={() => !locked && myTurn && actions.roll()}
+                >
+                  {online && !myTurn ? `Waiting for ${nameOf(currentSeat)}…` : view.phase === 'awaitMove' && myTurn ? 'Pick a coin' : 'Roll dice'}
+                </button>
+                {myTurn && cur.hasToken && hidden === null && !view.privacy ? (
+                  <button className="btn priv" disabled={!view.canActivate || locked} onClick={() => !locked && actions.activate()}>
+                    <svg className="smk" viewBox="0 0 24 24" aria-hidden>
+                      <path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 8.97V18H7z" />
+                    </svg>
+                    Go private
+                  </button>
+                ) : view.privacy ? (
+                  <button className="btn danger" disabled={!view.canCancel || locked || !myTurn} onClick={() => !locked && myTurn && actions.cancel()}>
                     Cancel privacy
                   </button>
-                  {local && hidden !== null && !autoReveal && (
-                    <button className={peek.toggled ? 'btn peek on' : 'btn peek'} aria-pressed={peek.peeking} {...peek.buttonProps}>
-                      {peek.peeking ? 'Peeking…' : 'Peek'}
-                    </button>
-                  )}
-                </div>
-                {local && hidden !== null && !autoReveal && (
-                  <p className="hint small">Hold Space, hold the button (touch) or click it (mouse) to peek.</p>
-                )}
-                {local && hidden !== null && autoReveal && (
-                  <p className="hint small">Auto-reveal: you see your coins on your own turn only.</p>
-                )}
-                {online && hidden !== null && hidden === online.mySeat && (
-                  <p className="hint small">Only you can see your coins right now (shown faded).</p>
-                )}
+                ) : null}
               </div>
-            )}
-          </div>
-        )}
-
-        <AnimatePresence>
-          {over && (
-            <motion.div className="winner" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
-              <h2 style={{ color: SEAT_COLORS[view.winner!] }}>
-                {online && view.winner === online.mySeat ? 'You win!' : `${nameOf(view.winner!)} wins!`}
-              </h2>
-              {!reduced && <Confetti color={SEAT_COLORS[view.winner!]} />}
-              {online &&
-                (online.isHost ? (
-                  <button className="btn primary" onClick={online.onPlayAgain}>
-                    Play again
-                  </button>
-                ) : (
-                  <p className="hint">Waiting for the host to start another game…</p>
-                ))}
-            </motion.div>
+              {local && hidden !== null && !autoReveal && (
+                <button className={peek.toggled ? 'btn peek on' : 'btn peek'} aria-pressed={peek.peeking} {...peek.buttonProps}>
+                  {peek.peeking ? 'Peeking…' : 'Peek'}
+                </button>
+              )}
+              {view.phase === 'awaitMove' && !locked && myTurn && (
+                <p className="hint">
+                  {view.legalMoves.length > 0
+                    ? 'Tap a glowing chip to move it.'
+                    : myHiddenTurn
+                      ? online || autoReveal
+                        ? 'No coin can move with this roll.'
+                        : 'Peek (hold Space), then click the coin you want to move.'
+                      : ''}
+                </p>
+              )}
+              {local && hidden !== null && !autoReveal && (
+                <p className="hint small">Hold Space, hold the button (touch) or click it (mouse) to peek.</p>
+              )}
+              {local && hidden !== null && autoReveal && <p className="hint small">Auto-reveal: you see your coins on your own turn only.</p>}
+              {online && hidden !== null && hidden === online.mySeat && (
+                <p className="hint small">Only you can see your coins right now (shown faded).</p>
+              )}
+            </div>
           )}
-        </AnimatePresence>
 
-        <Scoreboard view={view} tokenPulse={dir.tokenPulse} notice={dir.notice} nameOf={nameOf} online={online} />
+          <AnimatePresence>
+            {over && (
+              <motion.div className="winner" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
+                <h2 style={{ color: SEAT_COLORS[view.winner!] }}>
+                  {online && view.winner === online.mySeat ? 'You win!' : `${nameOf(view.winner!)} wins!`}
+                </h2>
+                {!reduced && <Confetti color={SEAT_COLORS[view.winner!]} />}
+                {online &&
+                  (online.isHost ? (
+                    <button className="btn prim" onClick={online.onPlayAgain}>
+                      Play again
+                    </button>
+                  ) : (
+                    <p className="hint">Waiting for the host to start another game…</p>
+                  ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
         <ol className="log">
-          {[...lines].reverse().slice(0, 12).map((l) => (
+          {[...lines].reverse().slice(0, 8).map((l) => (
             <li key={l.id}>{l.text}</li>
           ))}
         </ol>
-        {local && (
-          <label className="setting">
-            <input type="checkbox" checked={local.autoReveal} onChange={(e) => local.setAutoReveal(e.target.checked)} />
-            Auto-reveal on own turn
-          </label>
-        )}
-        <button className="btn ghost" onClick={onExit}>
-          {exitLabel}
-        </button>
-        {online && <LeaveGame over={over} onLeave={online.onLeave} />}
-      </aside>
+      </div>
       {DevPanel && local?.dev && (
         <Suspense fallback={null}>
           <DevPanel dev={local.dev} />
@@ -312,8 +375,7 @@ function TurnCard({
 }) {
   const cur = view.players[view.current]!;
   return (
-    <motion.div className="turn" animate={{ borderColor: SEAT_COLORS[cur.seat] }} transition={{ duration: 0.3 }}>
-      <div className="dot" style={{ background: SEAT_COLORS[cur.seat] }} />
+    <motion.div className="turn" animate={{ borderColor: SEAT_COLORS[cur.seat] }} transition={{ duration: 0.3 }} style={{ ['--c' as string]: SEAT_COLORS[cur.seat] }}>
       <div className="turnText">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -323,7 +385,10 @@ function TurnCard({
             exit={{ opacity: 0, x: 10 }}
             transition={{ duration: 0.18 }}
           >
-            <div className="who">{you === cur.seat ? 'Your turn' : `${nameOf(cur.seat)}'s turn`}</div>
+            <div className="who">
+              <span className="gem" />
+              {you === cur.seat ? 'Your turn' : `${nameOf(cur.seat)}'s turn`}
+            </div>
             <div className="sub">
               {notice
                 ? notice.seat !== undefined
@@ -355,39 +420,43 @@ function Scoreboard({
   online?: GameScreenProps['online'];
 }) {
   return (
-    <ul className="score">
+    <div className="players">
       {view.players.map((p) => {
         const base = p.coins.filter((c) => c === -1).length;
         const home = p.coins.filter((c) => c === 56).length;
         const hid = p.coins.filter((c) => c === 'hidden').length;
         const beating = notice?.seat === p.seat;
         const offline = online?.offline.includes(p.seat) ?? false;
+        const isTurn = view.players[view.current]!.seat === p.seat;
         return (
-          <li key={p.seat} className={beating ? 'beat' : ''}>
-            <span className="dot" style={{ background: SEAT_COLORS[p.seat] }} />
-            <span className="name">{nameOf(p.seat)}</span>
-            <span>base {base}</span>
-            <span>home {home}</span>
-            {online?.mySeat === p.seat && <span className="pill you">you</span>}
-            {offline && <span className="pill offline">{online?.away.includes(p.seat) ? 'away' : 'offline'}</span>}
-            {hid > 0 && <span className="pill">{hid} hidden</span>}
-            <AnimatePresence>
-              {p.hasToken && (
-                <motion.span
-                  key={tokenPulse?.seat === p.seat ? tokenPulse.n : 'token'}
-                  className="pill token"
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0, opacity: 0 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 16 }}
-                >
-                  token
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </li>
+          <div key={p.seat} className={`pchip${isTurn ? ' active' : ''}${beating ? ' beat' : ''}`} style={{ ['--c' as string]: SEAT_COLORS[p.seat] }}>
+            <span className="gem" />
+            <span className="nm">{nameOf(p.seat)}</span>
+            <span className="st">
+              <span>base {base}</span> <span>home {home}</span>
+            </span>
+            <span className="badges">
+              {online?.mySeat === p.seat && <span className="badge you">you</span>}
+              {offline && <span className="badge off">{online?.away.includes(p.seat) ? 'away' : 'offline'}</span>}
+              {hid > 0 && <span className="badge hid">{hid} hidden</span>}
+              <AnimatePresence>
+                {p.hasToken && (
+                  <motion.span
+                    key={tokenPulse?.seat === p.seat ? tokenPulse.n : 'token'}
+                    className="badge token"
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0, opacity: 0 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 16 }}
+                  >
+                    token
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
+          </div>
         );
       })}
-    </ul>
+    </div>
   );
 }

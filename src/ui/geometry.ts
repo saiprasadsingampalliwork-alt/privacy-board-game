@@ -4,7 +4,7 @@ import type { Seat } from '../engine';
 export type Pt = readonly [number, number];
 
 export { SEAT_NAMES } from '../shared/describe';
-export const SEAT_COLORS = ['#e5484d', '#30a46c', '#f5b301', '#3e63dd'] as const;
+export { JEWEL as SEAT_COLORS } from './palette';
 
 /** The 52 shared track cells (col,row), clockwise, index 0 = seat 0's start square. */
 export const TRACK_CELLS: readonly Pt[] = [

@@ -35,6 +35,7 @@ export function OnlineApp({ inviteCode, onExit }: { inviteCode: string | null; o
           pause: o.room.pause,
           pauseAt: o.roomAt,
           isHost: !!me?.isHost,
+          roomCode: o.room.code,
           onLeave: () => {
             void o.leaveRoom().then((left) => left && onExit());
           },
