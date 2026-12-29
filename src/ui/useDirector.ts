@@ -89,7 +89,12 @@ export function useDirector(frames: Frame[], reduced: boolean, apiRef: MutableRe
               setNotice(null);
               break;
             case 'revert':
-              await Promise.all([sleep(step.ms), apiRef.current?.glide(step.moves, step.ms)]);
+              await Promise.all([
+                sleep(step.ms),
+                (async () => {
+                  for (const m of step.moves) await apiRef.current?.hop(m.seat, m.coin, m.path, step.msPerHop, false);
+                })(),
+              ]);
               break;
             case 'burst':
               if (step.show) apiRef.current?.burst(step.square, step.victim);

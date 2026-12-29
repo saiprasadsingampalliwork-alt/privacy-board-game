@@ -45,11 +45,9 @@ button { font: inherit; }
 .tag.star { background: var(--mustard); color: var(--ink); }
 
 .boardWrap { position: relative; width: min(100%, calc(100dvh - 420px)); min-width: min(100%, 300px); margin: 0 auto; }
-.board { width: 100%; height: auto; display: block; image-rendering: pixelated; touch-action: manipulation; }
+.board { overflow: visible; width: 100%; height: auto; display: block; image-rendering: pixelated; touch-action: manipulation; }
 .coin { pointer-events: none; }
 .coin.movable { pointer-events: auto; cursor: pointer; }
-.ring { animation: calm 1.8s steps(2) infinite; }
-@keyframes calm { 50% { opacity: .55; } }
 
 .notices { display: grid; gap: 10px; }
 .notices:empty { display: none; }
@@ -125,7 +123,7 @@ button { font: inherit; }
   .top h1 { font-size: 26px; }
   .winner h2 { font-size: 26px; }
 }
-@media (prefers-reduced-motion: reduce) { .die.ready, .ring, .badge.beat .nm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .die.ready, .badge.beat .nm { animation: none; } }
 
 /* ---------- home, setup, online entry, lobby ---------- */
 .setup { padding: 24px 16px; }

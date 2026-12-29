@@ -71,6 +71,11 @@ export interface TurnStart {
   othersHidden: boolean;
   /** Privacy that ended by itself this turn because no coins were left on the track (as it stood). */
   endedPrivacy: PrivacyState | null;
+  /**
+   * Every coin movement this turn, oldest first: the mover's own moves and the coins they killed
+   * (victim from its square to the yard). A third six undoes them newest first, so each pawn retraces its route.
+   */
+  moves: { seat: Seat; coin: number; from: number; to: number }[];
 }
 
 export type Action =
@@ -87,6 +92,7 @@ export type Action =
 
 export type PrivacyEndReason = 'expired' | 'cancelled' | 'noCoins' | 'left';
 
+/** One step of the undo: a coin goes from `from` back to `to` (the undo list is newest move first). */
 export interface Restore {
   seat: Seat;
   coin: number;

@@ -13,7 +13,8 @@ export const TIMING = {
   burstMs: 650,
   smokeMs: 1000,
   noticeMs: 600,
-  revertMs: 700,
+  /** The whole undo, whatever is shown. Short, and fixed so its length says nothing about hidden pawns. */
+  revertMs: 1400,
   settle: { privacy: 600, kill: 400, finish: 350 },
 } as const;
 
@@ -41,10 +42,11 @@ export type Step =
   | { kind: 'burst'; square: number; victim: Seat; ms: number; show: boolean }
   | { kind: 'notice'; text: string; ms: number; cue?: 'noMove' | 'void' }
   /**
-   * The third six undoes the turn: every coin the viewer may see slides back at once. Always the same
-   * fixed length, whatever is (or is not) shown, and silent, so it says nothing about hidden coins.
+   * The third six undoes the turn: the pawns the viewer may see retrace their routes backwards, newest
+   * move first, one pawn after another. Always the same fixed total length, whatever is (or is not)
+   * shown, and silent, so it says nothing about hidden coins.
    */
-  | { kind: 'revert'; moves: { seat: Seat; coin: number; to: number }[]; ms: number }
+  | { kind: 'revert'; moves: { seat: Seat; coin: number; path: number[] }[]; msPerHop: number; ms: number }
   | { kind: 'token'; seat: Seat }
   /** Smoke rolls over a player's coins as they go private. Only used for the public activation. */
   | { kind: 'smoke'; seat: Seat; ms: number };
@@ -83,6 +85,19 @@ export interface FramePlan {
   settleMs: number;
 }
 
+/**
+ * The squares a pawn passes going backwards from `from` to `to`, one per hop. On the track and into the
+ * home column that is every step in reverse. A pawn brought out hops from its start square to its yard,
+ * and a killed pawn hops from its yard to the square where it was captured.
+ */
+export function retrace(from: number, to: number): number[] {
+  if (to < 0) return [to];
+  if (from < 0) return [to];
+  const path: number[] = [];
+  for (let p = from - 1; p >= to; p--) path.push(p);
+  return path;
+}
+
 export function planFrame(events: readonly ViewEvent[], reduced: boolean): FramePlan {
   const T = reduced ? REDUCED : TIMING;
   const steps: Step[] = [];
@@ -119,11 +134,14 @@ export function planFrame(events: readonly ViewEvent[], reduced: boolean): Frame
         steps.push({ kind: 'notice', text: 'Third six: turn undone', ms: T.noticeMs, cue: 'void' });
         break;
       case 'turnRolledBack':
-        steps.push({
-          kind: 'revert',
-          moves: e.restores.map((r) => ({ seat: r.seat, coin: r.coin, to: r.to })),
-          ms: T.revertMs,
-        });
+        {
+          const moves = e.restores.map((r) => ({ seat: r.seat, coin: r.coin, path: retrace(r.from, r.to) }));
+          let hops = 0;
+          for (const m of moves) hops += m.path.length;
+          // Hops share the fixed time (leaving a short pause at the end); only visible pawns count.
+          const msPerHop = reduced || hops === 0 ? 0 : Math.min(130, (T.revertMs - 150) / hops);
+          steps.push({ kind: 'revert', moves, msPerHop, ms: T.revertMs });
+        }
         break;
       case 'killed':
         steps.push({ kind: 'burst', square: e.square, victim: e.victim, ms: T.burstMs, show: !reduced });

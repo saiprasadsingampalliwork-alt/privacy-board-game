@@ -68,9 +68,91 @@ function pawnRects(seat: number) {
   return out;
 }
 
+/** The pawn's silhouette (every painted pixel, one colour to be set by the user of it), for outlines. */
+function maskRects() {
+  const out: { x: number; y: number; w: number }[] = [];
+  PAWN.forEach((row, r) => {
+    let c = 0;
+    while (c < row.length) {
+      if (row[c] === '.') {
+        c++;
+        continue;
+      }
+      let e = c;
+      while (e < row.length && row[e] !== '.') e++;
+      out.push({ x: (c - 5.5) * PX, y: (r - 5.5) * PX, w: (e - c) * PX });
+      c = e;
+    }
+  });
+  return out;
+}
+
+/** The pawn's pixels grown by `k` pixels in every direction, as rows of runs (clean pixel steps, no gaps). */
+function grown(k: number) {
+  const on = new Set<string>();
+  PAWN.forEach((row, r) => [...row].forEach((ch, c) => ch !== '.' && on.add(`${r},${c}`)));
+  const rows: { y: number; x: number; w: number }[] = [];
+  for (let r = -k; r < PAWN.length + k; r++) {
+    let c = -k;
+    while (c < PAWN[0]!.length + k) {
+      const hit = (cc: number) => {
+        for (let dr = -k; dr <= k; dr++) for (let dc = -k; dc <= k; dc++) if (on.has(`${r + dr},${cc + dc}`)) return true;
+        return false;
+      };
+      if (!hit(c)) {
+        c++;
+        continue;
+      }
+      let e = c;
+      while (e < PAWN[0]!.length + k && hit(e)) e++;
+      rows.push({ y: (r - 5.5) * PX, x: (c - 5.5) * PX, w: (e - c) * PX });
+      c = e;
+    }
+  }
+  return rows;
+}
+const OUTLINE_CREAM = grown(2);
+const OUTLINE_INK = grown(4);
+
+/**
+ * "You can move this pawn": a thick outline that follows the pawn's own shape (cream inside, dark outside,
+ * so it shows on every tile and every seat colour), and a small arrow above it. Steady, never flashing.
+ */
+function MovableMark() {
+  return (
+    <g pointerEvents="none" shapeRendering="crispEdges" transform={`scale(${PAWN_SCALE})`}>
+      {OUTLINE_INK.map((r, i) => (
+        <rect key={`o${i}`} x={r.x} y={r.y} width={r.w} height={PX} fill={INK} />
+      ))}
+      {OUTLINE_CREAM.map((r, i) => (
+        <rect key={`i${i}`} x={r.x} y={r.y} width={r.w} height={PX} fill={CREAM} />
+      ))}
+    </g>
+  );
+}
+
+function MovableArrow() {
+  const rows: [number, number][] = [[-0.25, 0.5], [-0.15, 0.3], [-0.05, 0.1]];
+  return (
+    <g pointerEvents="none" shapeRendering="crispEdges">
+      {rows.map(([x, w], i) => (
+        <rect key={`d${i}`} x={x - 0.06} y={-1.2 + i * 0.1 - 0.05} width={w + 0.12} height="0.2" fill={INK} />
+      ))}
+      {rows.map(([x, w], i) => (
+        <rect key={`l${i}`} x={x} y={-1.2 + i * 0.1} width={w} height="0.1" fill={CREAM} />
+      ))}
+    </g>
+  );
+}
+
 export function Defs() {
   return (
     <defs>
+      <g id="pawnMask" shapeRendering="crispEdges">
+        {maskRects().map((r, i) => (
+          <rect key={i} x={r.x} y={r.y} width={r.w} height={PX} />
+        ))}
+      </g>
       {TONES.map((_, s) => (
         <g key={s} id={`pawn${s}`} shapeRendering="crispEdges">
           {pawnRects(s).map((r, i) => (
@@ -162,19 +244,21 @@ export function Sprite({ id, seat, target, movable, revealedHidden, onTrack, fin
         {revealedHidden && (
           <rect x="-0.46" y="-0.46" width="0.92" height="0.92" fill="none" stroke={t.main} strokeWidth="0.07" strokeDasharray="0.14 0.1" shapeRendering="crispEdges" />
         )}
-        {movable && (
-          <g className="ring" shapeRendering="crispEdges" fill="none">
-            <rect x="-0.47" y="-0.47" width="0.94" height="0.94" stroke={INK} strokeWidth="0.14" />
-            <rect x="-0.47" y="-0.47" width="0.94" height="0.94" stroke={CREAM} strokeWidth="0.06" />
-          </g>
-        )}
         {crumbling && <Glow color={t.light} />}
         <motion.g style={{ y: lift }}>
-          {crumbling ? (
-            <Crumble seat={seat} />
-          ) : (
-            <use href={`#pawn${seat}`} transform={`scale(${finished ? PAWN_SCALE * 0.65 : PAWN_SCALE})`} />
-          )}
+          {/* a gentle bob (a slow 0.07 cell rise and fall) for pawns that can move; none with reduced motion */}
+          <motion.g
+            animate={movable && !reduced ? { y: [0, -0.07, 0] } : { y: 0 }}
+            transition={movable && !reduced ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
+          >
+            {movable && !crumbling && <MovableMark />}
+            {crumbling ? (
+              <Crumble seat={seat} />
+            ) : (
+              <use href={`#pawn${seat}`} transform={`scale(${finished ? PAWN_SCALE * 0.65 : PAWN_SCALE})`} />
+            )}
+            {movable && !crumbling && <MovableArrow />}
+          </motion.g>
         </motion.g>
         {movable && <rect x="-0.65" y="-0.65" width="1.3" height="1.3" fill="transparent" />}
         {revealedHidden && !reduced && <Wisps color={t.light} />}

@@ -164,6 +164,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
           tokenBefore: { hasToken: me.hasToken, tokenTurns: me.tokenTurns },
           othersHidden: s.privacy !== null && s.privacy.seat !== me.seat,
           endedPrivacy: null,
+          moves: [],
         };
       }
       s.rollsThisTurn++;
@@ -207,6 +208,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
       if (from === BASE) path.push(0);
       else for (let p = from + 1; p <= to; p++) path.push(p);
       me.coins[action.coin] = to;
+      s.turnStart?.moves.push({ seat: me.seat, coin: action.coin, from, to });
       events.push({ type: 'moved', seat: me.seat, coin: action.coin, from, to, path, concealed });
       if (to === spec.finished) events.push({ type: 'finished', seat: me.seat, coin: action.coin });
 
@@ -218,6 +220,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
           if (other.seat === me.seat) continue;
           other.coins.forEach((progress, i) => {
             if (squareOn(spec, other.seat, progress) === square) {
+              s.turnStart?.moves.push({ seat: other.seat, coin: i, from: progress, to: BASE });
               other.coins[i] = BASE;
               kills++;
               events.push({
@@ -391,14 +394,23 @@ function rollBackTurn(s: GameState, events: GameEvent[]): void {
       s.privacy = { ...start.endedPrivacy };
       events.push({ type: 'privacyRestored', seat: s.privacy.seat });
     }
+    // Undo every movement newest first, so each pawn retraces its own route: a pawn that came out goes
+    // back to its yard, a killed pawn returns from its yard to where it was captured.
+    for (let i = start.moves.length - 1; i >= 0; i--) {
+      const m = start.moves[i]!;
+      const p = s.players.find((x) => x.seat === m.seat);
+      if (!p || p.coins[m.coin] !== m.to) continue; // (a player who left has nothing to restore)
+      restores.push({ seat: p.seat, coin: m.coin, from: m.to, to: m.from, concealed: isHidden(s, p.seat) });
+      p.coins[m.coin] = m.from;
+    }
+    // Safety net: whatever is still different from the start of the turn is put back.
     for (const snap of start.coins) {
       const p = s.players.find((x) => x.seat === snap.seat);
       if (!p) continue;
-      const concealed = isHidden(s, p.seat);
       snap.coins.forEach((to, coin) => {
         const from = p.coins[coin]!;
         if (from === to) return;
-        restores.push({ seat: p.seat, coin, from, to, concealed });
+        restores.push({ seat: p.seat, coin, from, to, concealed: isHidden(s, p.seat) });
         p.coins[coin] = to;
       });
     }
