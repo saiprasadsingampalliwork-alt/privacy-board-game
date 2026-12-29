@@ -1,6 +1,6 @@
 import type { ViewEvent } from '../engine';
 
-export const SEAT_NAMES = ['Red', 'Green', 'Yellow', 'Blue'] as const;
+export const SEAT_NAMES = ['Red', 'Green', 'Yellow', 'Blue', 'Violet', 'Orange'] as const;
 
 /** Text for the public log. Shared by the local UI and the server so both phrase it the same way. Returns null for events not worth logging. */
 export function describeEvent(e: ViewEvent): string | null {

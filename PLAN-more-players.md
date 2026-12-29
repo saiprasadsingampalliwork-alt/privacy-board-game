@@ -117,3 +117,31 @@ Revised mockups: [design/mockups/six-player-boards.html](design/mockups/six-play
 | Phone orientation | turned point-up | turned to stand upright |
 
 Safe squares are start plus one star per arm in both. Choosing between them is the decision that blocks the engine work: both need the same board spec (arms, lane lengths, loop, home column), so the engine stage does not depend on the choice, but the UI stage does.
+
+## 10. Decision: Option B (grid ring), made fair — and the engine stage
+
+### Fairness check of the 70-square loop (failed)
+
+Measured from the mockup's loop, the gaps between consecutive start squares were **10, 15, 10, 10, 15, 10** (total 70). 70 doesn't divide by 6, and worse, the arms were not alike: the Left and Right arms were horizontal and had no connector squares to their neighbours, while the four vertical arms had 4-square connectors on top and bottom. So two seats had 15 squares to the next start and four had 10: not the same spacing, not the same chance of being hit, not the same distance to home.
+
+### The fix: six identical arms, 78 squares (13 per seat)
+
+| | Old mockup | Fair ring |
+|---|---|---|
+| Loop squares | 70 | **78** (6 x 13, same 13 per seat as the 4-player board) |
+| Start-to-start gaps | 10, 15, 10, 10, 15, 10 | **13, 13, 13, 13, 13, 13** |
+| Arms | 2 horizontal + 4 vertical, different shapes | **3 up + 3 down, identical** (grid 22 x 11, rotated for phones) |
+| Track steps per coin | 68 | **77** (0..76, the square just before its own start is skipped, as on the 4-board) |
+| Home run | 3 + finish | **3 + finish** (finished = 80) |
+| Safe squares | 12 irregular | **12: each start and the star 8 squares after it** (offsets 0, 8, 13, 21, ... identical for every seat) |
+
+Why 78 and not 66 or 72: it keeps the 13-per-seat rhythm and the "start + 8" star rule of the 4-player board, so every seat sees the identical pattern, and each arm still has room for its start, its lanes and a 3-square home run. 66 or 72 would have cut the spacing below 12 and moved the star off the arrival lane. Cost: a 6-player coin travels 80 steps instead of 56 (about 40% longer), so games are longer; the "Short game" option from the plan is the answer to that, not a smaller loop.
+
+Seat order clockwise: Red, Green, Violet, Yellow, Blue, Orange (seat ids 0, 1, 4, 2, 3, 5). Five players use the first five of those seats on the same board (the sixth arm stays empty).
+
+### Engine stage (done, in review)
+
+- `BoardSpec` (`src/engine/board.ts`): seat order, loop length, spacing, home length, last track square, finished value, safe squares. `CROSS4` (2-4 players) is exactly today's numbers (52, 13, 5, 50, 56; safe 0, 8, 13, 21, 26, 34, 39, 47); `RING6` is the ring.
+- `GameState.board` is chosen from the player count; `reduce`, legal moves, kills, safe squares, win, three-sixes rollback and `visibleStateFor` all read the spec instead of hard-coded numbers. The old helpers (`trackSquare`, `startSquare`, `isOnBoard`, ...) remain as the 4-player shortcuts.
+- Seats widened to 0-5; names and colours added (Violet, Orange). No screen for the ring yet: that is stage 2 (`src/ui/ringLayout.ts` holds the grid layout as data, and its test proves it matches the rules numbers).
+- Not in this stage: server `maxPlayers`, lobby text, UI board, 7-8 players.

@@ -3,7 +3,7 @@ import type { Action, GameEvent, GameState, PrivacyState, Seat } from './types';
 import { reduce } from './game';
 
 interface MakeOpts {
-  players?: 2 | 3 | 4;
+  players?: 2 | 3 | 4 | 5 | 6;
   coins?: Partial<Record<Seat, number[]>>;
   tokens?: Seat[];
   privacy?: PrivacyState | null;

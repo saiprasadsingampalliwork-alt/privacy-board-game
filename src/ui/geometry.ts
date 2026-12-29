@@ -4,7 +4,7 @@ import type { Seat } from '../engine';
 export type Pt = readonly [number, number];
 
 export { SEAT_NAMES } from '../shared/describe';
-export const SEAT_COLORS = ['#7a1f2e', '#7d8a35', '#d19a2b', '#1d5468'] as const;
+export const SEAT_COLORS = ['#7a1f2e', '#7d8a35', '#d19a2b', '#1d5468', '#6b3f8f', '#c2602a'] as const;
 
 /** The 52 shared track cells (col,row), clockwise, index 0 = seat 0's start square. */
 export const TRACK_CELLS: readonly Pt[] = [
@@ -28,11 +28,14 @@ export const HOME_COLUMN: Record<Seat, readonly Pt[]> = {
   1: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
   2: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
   3: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+  // Seats 4 and 5 exist only on the 6-player ring, which has no screen yet (next stage).
+  4: [],
+  5: [],
 };
 
-const BASE_ORIGIN: Record<Seat, Pt> = { 0: [0, 0], 1: [9, 0], 2: [9, 9], 3: [0, 9] };
+const BASE_ORIGIN: Record<Seat, Pt> = { 0: [0, 0], 1: [9, 0], 2: [9, 9], 3: [0, 9], 4: [0, 0], 5: [0, 0] };
 const BASE_SLOTS: readonly Pt[] = [[2, 2], [4, 2], [2, 4], [4, 4]];
-const FINISH_DIR: Record<Seat, Pt> = { 0: [-1, 0], 1: [0, -1], 2: [1, 0], 3: [0, 1] };
+const FINISH_DIR: Record<Seat, Pt> = { 0: [-1, 0], 1: [0, -1], 2: [1, 0], 3: [0, 1], 4: [0, 0], 5: [0, 0] };
 
 export const cellCenter = ([c, r]: Pt): Pt => [c + 0.5, r + 0.5];
 

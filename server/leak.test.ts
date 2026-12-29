@@ -18,7 +18,7 @@ interface Msg {
 
 const FRAME_KEYS = ['autoMove', 'events', 'lines', 'seq', 'view'];
 const SNAPSHOT_KEYS = ['autoMove', 'log', 'seq', 'view'];
-const VIEW_KEYS = ['canActivate', 'canCancel', 'current', 'legalMoves', 'phase', 'players', 'privacy', 'roll', 'rollsThisTurn', 'winner'];
+const VIEW_KEYS = ['board', 'canActivate', 'canCancel', 'current', 'legalMoves', 'phase', 'players', 'privacy', 'roll', 'rollsThisTurn', 'winner'];
 
 function checkView(view: ViewState, viewerSeat: Seat, game: GameState, where: string) {
   expect(Object.keys(view).sort(), `${where}: view keys`).toEqual(VIEW_KEYS);

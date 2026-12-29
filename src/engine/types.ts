@@ -1,14 +1,20 @@
-/** Seat = board corner. Turn order runs clockwise 0 → 1 → 2 → 3. */
-export type Seat = 0 | 1 | 2 | 3;
+/**
+ * Seat = a colour and its place at the table. On the 4-player board seats 0–3 run clockwise. On the 6-player ring
+ * the clockwise order is given by the board spec (0, 1, 4, 2, 3, 5), so seat ids are colours, not positions.
+ */
+export type Seat = 0 | 1 | 2 | 3 | 4 | 5;
 
 export const COINS_PER_PLAYER = 4;
 
 /**
- * Coin progress encoding (per owner):
+ * Coin progress encoding (per owner), for the 4-player board:
  *   -1        in base
  *   0..50     on the shared track (0 = the owner's start square)
  *   51..55    in the owner's private home column
  *   56        finished (home)
+ * Other boards use the same shape with their own numbers: see `BoardSpec` in board.ts
+ * (lastTrack = loop length - 2, then `homeLength` home squares, then finished). The constants
+ * below are the 4-player board's values.
  */
 export const BASE = -1;
 export const LAST_TRACK = 50;
@@ -30,9 +36,13 @@ export interface PrivacyState {
   exposed: boolean;
 }
 
+export type BoardId = 'cross4' | 'ring6';
+
 export type Phase = 'awaitRoll' | 'awaitMove' | 'over';
 
 export interface GameState {
+  /** Which board is in play. Chosen from the player count and fixed for the game. */
+  board: BoardId;
   /** Players in turn order. */
   players: PlayerState[];
   /** Index into `players` of the player whose turn it is. */

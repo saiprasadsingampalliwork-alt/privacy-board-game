@@ -11,7 +11,8 @@ describe('setup', () => {
   });
   it('rejects bad player counts', () => {
     expect(() => createGame(1)).toThrow();
-    expect(() => createGame(5)).toThrow();
+    expect(() => createGame(7)).toThrow();
+    expect(() => createGame(2.5)).toThrow();
   });
   it('starts with 4 coins in base each', () => {
     for (const p of createGame(4).players) expect(p.coins).toEqual([-1, -1, -1, -1]);

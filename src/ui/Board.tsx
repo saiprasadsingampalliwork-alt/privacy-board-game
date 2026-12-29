@@ -17,7 +17,8 @@ import type { BoardApi } from './useDirector';
 const SEATS: Seat[] = [0, 1, 2, 3];
 /** Pixel-art motion moves in a few visible steps rather than smoothly. */
 const stepped = (n: number) => (p: number) => Math.min(1, Math.floor(p * n + 0.5) / n);
-const BASE_ORIGIN: Record<Seat, Pt> = { 0: [0, 0], 1: [9, 0], 2: [9, 9], 3: [0, 9] };
+// Seats 4 and 5 only exist on the 6-player ring, which has no screen yet (next stage): placeholders.
+const BASE_ORIGIN: Record<Seat, Pt> = { 0: [0, 0], 1: [9, 0], 2: [9, 9], 3: [0, 9], 4: [0, 0], 5: [0, 0] };
 
 function Plus({ cx, cy, fill }: { cx: number; cy: number; fill: string }) {
   return (

@@ -1,5 +1,5 @@
-import { canActivatePrivacy, canCancelPrivacy, currentPlayer, isHidden, legalMoves } from './game';
-import type { GameEvent, GameState, PrivacyState, Phase, Seat, ViewEvent } from './types';
+import { canActivatePrivacy, canCancelPrivacy, currentPlayer, isHidden, legalMoves, specOf } from './game';
+import type { BoardId, GameEvent, GameState, PrivacyState, Phase, Seat, ViewEvent } from './types';
 
 export interface ViewPlayer {
   seat: Seat;
@@ -12,6 +12,8 @@ export interface ViewPlayer {
 
 /** What a given viewer is allowed to know. Contains no hidden coin positions. */
 export interface ViewState {
+  /** Which board is in play, so the screen knows how to draw it. */
+  board: BoardId;
   players: ViewPlayer[];
   current: number;
   phase: Phase;
@@ -34,14 +36,16 @@ export interface ViewState {
  */
 export function visibleStateFor(state: GameState, viewer: Seat | null): ViewState {
   const cur = currentPlayer(state).seat;
+  const finished = specOf(state).finished;
   return {
+    board: state.board,
     players: state.players.map((p) => {
       const mask = isHidden(state, p.seat) && viewer !== p.seat;
       return {
         seat: p.seat,
         hasToken: p.hasToken,
         tokenTurns: p.tokenTurns,
-        coins: p.coins.map((c) => (mask && c > -1 && c < 56 ? 'hidden' : c)),
+        coins: p.coins.map((c) => (mask && c > -1 && c < finished ? 'hidden' : c)),
       };
     }),
     current: state.current,
