@@ -10,7 +10,9 @@
     "test": "vitest run",
     "verify:prod": "vite build && node scripts/verify-prod.mjs",
     "server": "tsx server/index.ts",
-    "server:dev": "tsx watch server/index.ts"
+    "server:dev": "tsx watch server/index.ts",
+    "dev:online": "node scripts/dev-all.mjs",
+    "dev:lan": "node scripts/dev-all.mjs --lan"
   },
   "dependencies": {
     "motion": "^15.0.3",

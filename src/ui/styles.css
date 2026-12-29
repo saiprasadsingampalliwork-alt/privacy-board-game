@@ -57,3 +57,31 @@ button { font: inherit; }
 @media (prefers-reduced-motion: reduce) { .ring, .score li.beat .name { animation: none; } }
 
 .setting { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #aab2c8; cursor: pointer; }
+
+/* home / online */
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; width: min(560px, 92vw); margin-top: 8px; }
+.mode { text-align: left; display: grid; gap: 6px; padding: 18px; border-radius: 16px; border: 1px solid #323b55; background: #161a26; color: #e8ebf4; cursor: pointer; font: inherit; }
+.mode strong { font-size: 20px; }
+.mode span { color: #8b93a8; font-size: 14px; }
+.mode:hover { border-color: #4f6bff; background: #1b2033; }
+.setup.online { width: min(520px, 92vw); margin: 0 auto; align-content: center; text-align: left; }
+.setup.online h1 { font-size: 40px; text-align: center; }
+.setup.online .tag { text-align: center; }
+.setup.online .btn.big { width: 100%; }
+.field { display: grid; gap: 6px; font-size: 13px; color: #aab2c8; }
+.field input, .codeInput, .inviteRow input { background: #1a1f2e; color: #e8ebf4; border: 1px solid #323b55; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 16px; min-width: 0; }
+.codeInput { text-transform: uppercase; letter-spacing: 4px; text-align: center; width: 160px; }
+.or { text-align: center; color: #7f879c; font-size: 13px; }
+.row.center { justify-content: center; }
+.inviteRow { display: flex; gap: 8px; }
+.inviteRow input { flex: 1; font-size: 13px; }
+.lobbyList { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lobbyList li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #323b55; border-radius: 12px; background: #161a26; }
+.lobbyList li.empty { opacity: .45; border-style: dashed; }
+.lobbyList .num { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #232a3d; font-size: 12px; }
+.lobbyList .pname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.you { background: #1f3a2c; color: #7be0a8; }
+.pill.offline { background: #4a2430; color: #ff9aa8; }
+.banner { padding: 10px 12px; border-radius: 12px; background: #1b2033; border: 1px solid #323b55; font-size: 13px; position: relative; }
+.banner.warn { background: #3a2a10; border-color: #7a5a1a; color: #ffd75e; }
+.banner .x { position: absolute; right: 8px; top: 4px; background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; }

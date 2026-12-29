@@ -14,29 +14,14 @@ import {
 } from '../engine';
 import { type DevPatch, type DevSnapshot, applyDevPatch, devSnapshot } from './devState';
 import { describeEvent } from '../shared/describe';
+import type { Frame, LogLine } from '../shared/frame';
+
+export type { Frame, LogLine };
 
 /**
  * The ONLY module in the UI that holds raw GameState.
  * Everything else renders from the frames (ViewState / ViewEvent values) it returns.
  */
-
-export interface LogLine {
-  id: number;
-  text: string;
-}
-
-/** One accepted action, as the UI is allowed to see it. */
-export interface Frame {
-  id: number;
-  /** Board as everyone sees it. */
-  plain: ViewState;
-  /** Board as seen while the hidden player peeks (same as `plain` if nobody is hidden). */
-  peek: ViewState;
-  /** Events filtered for whoever was looking at the screen when the action happened. */
-  events: ViewEvent[];
-  /** Public log lines (never peek-dependent). */
-  lines: LogLine[];
-}
 
 export interface Store {
   state: GameState;
