@@ -1,16 +1,12 @@
 import { type MutableRefObject, useEffect, useRef, useState } from 'react';
 import type { Seat } from '../engine';
 import type { Pt } from './geometry';
-import { cueOf, planFrame } from './plan';
-import { sfx } from './sound';
+import { planFrame } from './plan';
 import type { Frame } from './useGame';
 
 /** What the board must be able to do on request. Registered by <Board>. */
 export interface BoardApi {
-  /** `audible`: tick on every square. Never true for a concealed move. */
-  hop(seat: Seat, coin: number, path: number[], msPerHop: number, audible: boolean): Promise<void>;
-  /** Smoke over the seat's coins that are currently drawn on the track (public: used when going private). */
-  smoke(seat: Seat): void;
+  hop(seat: Seat, coin: number, path: number[], msPerHop: number): Promise<void>;
   burst(square: number, victim: Seat): void;
 }
 
@@ -67,8 +63,6 @@ export function useDirector(frames: Frame[], reduced: boolean, apiRef: MutableRe
         const plan = planFrame(next.events, reducedRef.current);
         for (const step of plan.steps) {
           if (!alive.current) break;
-          const cue = cueOf(step);
-          if (cue) sfx.play(cue);
           switch (step.kind) {
             case 'dice':
               setDice({ value: step.value, rolling: step.tumble });
@@ -76,13 +70,13 @@ export function useDirector(frames: Frame[], reduced: boolean, apiRef: MutableRe
               setDice({ value: step.value, rolling: false });
               break;
             case 'hop':
-              await apiRef.current?.hop(step.seat, step.coin, step.path, step.msPerHop, true);
+              await apiRef.current?.hop(step.seat, step.coin, step.path, step.msPerHop);
               break;
             case 'hiddenBeat':
               setNotice({ id: ++counter.current, text: 'moving…', seat: step.seat });
               await Promise.all([
                 sleep(step.ms),
-                step.hop ? apiRef.current?.hop(step.seat, step.hop.coin, step.hop.path, step.hop.msPerHop, false) : undefined,
+                step.hop ? apiRef.current?.hop(step.seat, step.hop.coin, step.hop.path, step.hop.msPerHop) : undefined,
               ]);
               setNotice(null);
               break;
@@ -94,10 +88,6 @@ export function useDirector(frames: Frame[], reduced: boolean, apiRef: MutableRe
               setNotice({ id: ++counter.current, text: step.text });
               await sleep(step.ms);
               setNotice(null);
-              break;
-            case 'smoke':
-              apiRef.current?.smoke(step.seat);
-              await sleep(step.ms);
               break;
             case 'token':
               setTokenPulse({ seat: step.seat, n: ++counter.current });

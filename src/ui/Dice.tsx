@@ -37,7 +37,7 @@ export function Dice({ dice, reduced }: { dice: DiceState; reduced: boolean }) {
     >
       <svg viewBox="0 0 3 3" width="34" height="34">
         {face &&
-          PIPS[face]!.map(([c, r], i) => <circle key={i} cx={c + 0.5} cy={r + 0.5} r="0.3" fill="currentColor" />)}
+          PIPS[face]!.map(([c, r], i) => <circle key={i} cx={c + 0.5} cy={r + 0.5} r="0.3" fill="#151826" />)}
       </svg>
     </motion.div>
   );

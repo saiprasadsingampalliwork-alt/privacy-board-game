@@ -68,9 +68,9 @@ function Home({ onLocal, onOnline }: { onLocal: () => void; onOnline: () => void
   return (
     <main className="setup">
       <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-        Midnight Ludo
+        Ludo
       </motion.h1>
-      <p className="tag">The heist edition · privacy mode</p>
+      <p className="tag">with privacy mode</p>
       <div className="modes">
         <button className="mode" onClick={onLocal}>
           <strong>Local</strong>

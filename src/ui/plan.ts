@@ -11,7 +11,6 @@ export const TIMING = {
   /** Every hidden move or hidden "no move" lasts exactly this long. */
   hiddenBeatMs: 700,
   burstMs: 650,
-  smokeMs: 900,
   noticeMs: 600,
   settle: { privacy: 600, kill: 400, finish: 350 },
 } as const;
@@ -21,7 +20,6 @@ export const REDUCED = {
   hopMs: 0,
   hiddenBeatMs: 300,
   burstMs: 150,
-  smokeMs: 150,
   noticeMs: 300,
   settle: { privacy: 150, kill: 120, finish: 120 },
 } as const;
@@ -37,37 +35,8 @@ export type Step =
       hop?: { coin: number; path: number[]; msPerHop: number };
     }
   | { kind: 'burst'; square: number; victim: Seat; ms: number; show: boolean }
-  | { kind: 'notice'; text: string; ms: number; cue?: 'noMove' | 'void' }
-  | { kind: 'token'; seat: Seat }
-  /** Smoke rolls over a player's coins as they go private. Only used for the public activation. */
-  | { kind: 'smoke'; seat: Seat; ms: number };
-
-/** Sound cues. Chosen only from the step kind, never from coin, square or roll. */
-export type StepCue = 'dice' | 'hidden' | 'kill' | 'smoke' | 'token' | 'noMove' | 'void';
-
-/**
- * The sound a step makes. A hidden move (yours, seen by others, or a hidden "no move") is always
- * the same fixed cue, so what an observer hears never depends on what happened under the smoke.
- * Hops are not listed here: visible hops tick inside the board, hidden ones are silent.
- */
-export function cueOf(step: Step): StepCue | null {
-  switch (step.kind) {
-    case 'dice':
-      return 'dice';
-    case 'hiddenBeat':
-      return 'hidden';
-    case 'burst':
-      return 'kill';
-    case 'smoke':
-      return 'smoke';
-    case 'token':
-      return 'token';
-    case 'notice':
-      return step.cue ?? null;
-    case 'hop':
-      return null;
-  }
-}
+  | { kind: 'notice'; text: string; ms: number }
+  | { kind: 'token'; seat: Seat };
 
 export interface FramePlan {
   steps: Step[];
@@ -105,10 +74,10 @@ export function planFrame(events: readonly ViewEvent[], reduced: boolean): Frame
       case 'noMoves':
         // A concealed "no legal move" must look exactly like a concealed move.
         if (e.concealed) steps.push({ kind: 'hiddenBeat', seat: e.seat, ms: T.hiddenBeatMs });
-        else steps.push({ kind: 'notice', text: 'No legal move', ms: T.noticeMs, cue: 'noMove' });
+        else steps.push({ kind: 'notice', text: 'No legal move', ms: T.noticeMs });
         break;
       case 'sixVoided':
-        steps.push({ kind: 'notice', text: 'Third six: turn lost', ms: T.noticeMs, cue: 'void' });
+        steps.push({ kind: 'notice', text: 'Third six: turn lost', ms: T.noticeMs });
         break;
       case 'killed':
         steps.push({ kind: 'burst', square: e.square, victim: e.victim, ms: T.burstMs, show: !reduced });
@@ -121,9 +90,6 @@ export function planFrame(events: readonly ViewEvent[], reduced: boolean): Frame
         settle = Math.max(settle, T.settle.finish);
         break;
       case 'privacyActivated':
-        steps.push({ kind: 'smoke', seat: e.seat, ms: T.smokeMs });
-        settle = Math.max(settle, T.settle.privacy);
-        break;
       case 'privacyEnded':
       case 'privacyExposed':
       case 'privacyRehidden':
