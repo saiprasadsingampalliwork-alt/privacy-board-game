@@ -4,7 +4,7 @@ import type { Seat } from '../engine';
 export type Pt = readonly [number, number];
 
 export { SEAT_NAMES } from '../shared/describe';
-export const SEAT_COLORS = ['#e5484d', '#30a46c', '#f5b301', '#3e63dd'] as const;
+export const SEAT_COLORS = ['#ef4b56', '#22b866', '#f7b928', '#2f8bf0'] as const;
 
 /** The 52 shared track cells (col,row), clockwise, index 0 = seat 0's start square. */
 export const TRACK_CELLS: readonly Pt[] = [
