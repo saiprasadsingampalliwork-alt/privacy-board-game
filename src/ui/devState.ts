@@ -146,7 +146,7 @@ export const PRESETS: Preset[] = [
   },
   {
     label: 'Triple six',
-    hint: 'Red rolls 6, 6, 6: the third six is void.',
+    hint: 'Red rolls 6, 6, 6: the third six undoes the whole turn.',
     patch: { coins: { 0: [10, -1, -1, -1], 2: [30, -1, -1, -1] }, tokens: { 0: false, 2: false }, privacy: null, turn: 0 },
     rolls: [6, 6, 6],
   },

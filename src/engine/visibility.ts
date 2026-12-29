@@ -61,6 +61,10 @@ export function visibleStateFor(state: GameState, viewer: Seat | null): ViewStat
  */
 export function visibleEventsFor(events: readonly GameEvent[], viewer: Seat | null): ViewEvent[] {
   return events.map((e): ViewEvent => {
+    if (e.type === 'turnRolledBack') {
+      // Coins under the smoke go back unseen: only their owner is told where.
+      return { ...e, restores: e.restores.filter((r) => !r.concealed || r.seat === viewer) };
+    }
     if ((e.type === 'moved' || e.type === 'noMoves') && e.concealed && e.seat !== viewer) {
       return { type: 'hiddenMove', seat: e.seat };
     }

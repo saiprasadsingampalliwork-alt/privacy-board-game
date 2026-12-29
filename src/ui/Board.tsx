@@ -43,6 +43,8 @@ const PAWN = [
   '.ooooooooo.',
 ];
 const PX = 0.1;
+/** Pawns on the board are drawn at 80% of the bitmap size. The tap area below is unchanged, and a bit bigger. */
+const PAWN_SCALE = 0.8;
 
 function pawnRects(seat: number) {
   const t = TONES[seat]!;
@@ -153,7 +155,7 @@ function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, 
         exit={{ opacity: 0 }}
         transition={{ duration: reduced ? 0.01 : 0.45, ease: stepped(3) }}
       >
-        <rect x="-0.3" y="0.3" width="0.6" height="0.1" fill={INK} opacity="0.35" shapeRendering="crispEdges" />
+        <rect x="-0.24" y="0.24" width="0.48" height="0.08" fill={INK} opacity="0.35" shapeRendering="crispEdges" />
         {revealedHidden && (
           <rect x="-0.46" y="-0.46" width="0.92" height="0.92" fill="none" stroke={t.main} strokeWidth="0.07" strokeDasharray="0.14 0.1" shapeRendering="crispEdges" />
         )}
@@ -164,9 +166,9 @@ function Sprite({ id, seat, target, movable, revealedHidden, onTrack, finished, 
           </g>
         )}
         <motion.g style={{ y: lift }}>
-          <use href={`#pawn${seat}`} transform={finished ? 'scale(0.65)' : undefined} />
+          <use href={`#pawn${seat}`} transform={`scale(${finished ? PAWN_SCALE * 0.65 : PAWN_SCALE})`} />
         </motion.g>
-        {movable && <rect x="-0.55" y="-0.55" width="1.1" height="1.1" fill="transparent" />}
+        {movable && <rect x="-0.65" y="-0.65" width="1.3" height="1.3" fill="transparent" />}
         {revealedHidden && !reduced && <Wisps color={t.light} />}
       </motion.g>
     </motion.g>
@@ -291,6 +293,25 @@ export function Board({ view, peeking, locked, reduced, apiRef, onMove }: Props)
           ]);
         }
         setRaised(null);
+      },
+      async glide(moves, ms) {
+        await Promise.all(
+          moves.map(async (m) => {
+            const s = registry.get(`${m.seat}-${m.coin}`);
+            if (!s) return; // not drawn on this screen: nothing to slide
+            const [px, py] = coinPoint(m.seat, m.to, m.coin);
+            if (reduced || ms === 0) {
+              s.x.set(px);
+              s.y.set(py);
+              return;
+            }
+            const d = ms / 1000;
+            await Promise.all([
+              animate(s.x, px, { duration: d, ease: stepped(6) }),
+              animate(s.y, py, { duration: d, ease: stepped(6) }),
+            ]);
+          }),
+        );
       },
       burst(square, victim) {
         const [c, r] = TRACK_CELLS[square]!;

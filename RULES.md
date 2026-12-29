@@ -8,8 +8,8 @@ Status: **Draft, awaiting approval.** Items marked *(assumption)* are my own def
 - 2 players sit in opposite corners. 3 players use any three corners.
 - Turn order is clockwise. Dice are one standard d6.
 - **Six:** a six lets you bring a coin out of base onto your start square, and gives an extra roll.
-- **Three sixes in a row:** the third consecutive six is void. The turn ends and no move is made.
-- **Turn:** a turn is one run of rolls. It ends after a non-six roll is resolved, or when a third six is voided. Extra rolls from sixes are part of the same turn. *(assumption)*
+- **Three sixes in a row:** the third consecutive six cancels the whole turn. The board goes back to how it stood when the turn began, and the turn passes. See "Three sixes" below.
+- **Turn:** a turn is one run of rolls. It ends after a non-six roll is resolved, or when a third six cancels it. Extra rolls from sixes are part of the same turn. *(assumption)*
 - **Moving:** after rolling, you move one coin forward by the rolled number. If no coin can legally move, the turn passes. A six still gives its extra roll. *(assumption)*
 - **Board:** a 52-square shared track. Each player has a private 6-square home column leading to the finish. *(assumption: standard Ludo geometry)*
 - **Exact roll to finish:** a coin needs the exact roll to land on the final home square. A roll that overshoots makes that coin's move illegal.
@@ -20,6 +20,15 @@ Status: **Draft, awaiting approval.** Items marked *(assumption)* are my own def
 - **Safe squares:** no kills happen on them. They are the 4 start squares and the 4 star squares, 8 squares ahead of each start. *(assumption: standard)* Opposing coins may share a safe square.
 - **No extra roll** for a kill or for reaching home. Only a six gives one.
 - **Win:** the first player to get all 4 coins home wins.
+
+### Three sixes
+When the third six of a turn is rolled, everything that happened earlier in that turn is undone:
+- Coins moved in that turn return to where they stood when the turn began, and coins brought out of base go back to base.
+- Coins killed in that turn come back to the squares they were killed on.
+- A privacy token earned in that turn is taken away. A token spent to go private at the start of the turn stays spent.
+- Privacy is not undone. If the player went private or cancelled before rolling, that stays. Privacy that ended during the turn (no coins left on the track) also stays ended. The turn still counts as one of the hidden player's own turns on the privacy clock.
+- If a move on an earlier six already won the game, the win stands: the game is over and there is no third roll.
+- Everyone sees the undo happen, but other players are never shown where hidden coins return to. Only the hidden player sees their own coins slide back.
 
 ## 2. Privacy mode
 

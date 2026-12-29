@@ -127,3 +127,26 @@ describe('dice cue', () => {
     expect(cues(vis, true)[0]).toBe('diceQuick');
   });
 });
+
+describe('undoing a turn (third six) leaks nothing', () => {
+  const undone = () =>
+    play(make({ players: 2, coins: { 0: [10, 20], 2: [30] }, privacy: hiddenPrivacy(0) }), roll(6), move(0), roll(6), move(1), roll(6)).events;
+  const tail = (events: ReturnType<typeof undone>, viewer: 0 | 2 | null, reduced = false) => {
+    const e = visibleEventsFor(events, viewer).filter((x) => x.type === 'turnRolledBack' || x.type === 'sixVoided');
+    return planFrame(e, reduced);
+  };
+  it('lasts the same time for the owner and for observers, and makes no extra sound', () => {
+    for (const reduced of [false, true]) {
+      const own = tail(undone(), 0, reduced);
+      const obs = tail(undone(), 2, reduced);
+      expect(own.steps.map((s) => s.kind)).toEqual(obs.steps.map((s) => s.kind));
+      expect(own.steps.map(cueOf)).toEqual(obs.steps.map(cueOf));
+      const ms = (p: typeof own) => p.steps.flatMap((s) => (s.kind === 'revert' ? [s.ms] : []));
+      expect(ms(own)).toEqual(ms(obs));
+    }
+  });
+  it('the observers step has no hidden coin in it', () => {
+    const obs = tail(undone(), 2).steps.find((s) => s.kind === 'revert');
+    expect(obs && obs.kind === 'revert' ? obs.moves : null).toEqual([]);
+  });
+});

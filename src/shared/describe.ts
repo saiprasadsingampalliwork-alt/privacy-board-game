@@ -9,7 +9,9 @@ export function describeEvent(e: ViewEvent): string | null {
     case 'rolled':
       return `${n(e.seat)} rolled a ${e.value}`;
     case 'sixVoided':
-      return `${n(e.seat)} rolled a third six: turn lost`;
+      return `${n(e.seat)} rolled a third six`;
+    case 'turnRolledBack':
+      return `${n(e.seat)}'s turn was undone${e.tokenLost ? ' (token taken back)' : ''}`;
     case 'turnSkipped':
       return `${n(e.seat)} is away: turn skipped`;
     case 'playerLeft':

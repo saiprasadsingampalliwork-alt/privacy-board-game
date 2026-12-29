@@ -13,6 +13,7 @@ export const TIMING = {
   burstMs: 650,
   smokeMs: 900,
   noticeMs: 600,
+  revertMs: 700,
   settle: { privacy: 600, kill: 400, finish: 350 },
 } as const;
 
@@ -23,6 +24,7 @@ export const REDUCED = {
   burstMs: 150,
   smokeMs: 150,
   noticeMs: 300,
+  revertMs: 150,
   settle: { privacy: 150, kill: 120, finish: 120 },
 } as const;
 
@@ -38,6 +40,11 @@ export type Step =
     }
   | { kind: 'burst'; square: number; victim: Seat; ms: number; show: boolean }
   | { kind: 'notice'; text: string; ms: number; cue?: 'noMove' | 'void' }
+  /**
+   * The third six undoes the turn: every coin the viewer may see slides back at once. Always the same
+   * fixed length, whatever is (or is not) shown, and silent, so it says nothing about hidden coins.
+   */
+  | { kind: 'revert'; moves: { seat: Seat; coin: number; to: number }[]; ms: number }
   | { kind: 'token'; seat: Seat }
   /** Smoke rolls over a player's coins as they go private. Only used for the public activation. */
   | { kind: 'smoke'; seat: Seat; ms: number };
@@ -65,6 +72,7 @@ export function cueOf(step: Step): StepCue | null {
     case 'notice':
       return step.cue ?? null;
     case 'hop':
+    case 'revert':
       return null;
   }
 }
@@ -108,7 +116,14 @@ export function planFrame(events: readonly ViewEvent[], reduced: boolean): Frame
         else steps.push({ kind: 'notice', text: 'No legal move', ms: T.noticeMs, cue: 'noMove' });
         break;
       case 'sixVoided':
-        steps.push({ kind: 'notice', text: 'Third six: turn lost', ms: T.noticeMs, cue: 'void' });
+        steps.push({ kind: 'notice', text: 'Third six: turn undone', ms: T.noticeMs, cue: 'void' });
+        break;
+      case 'turnRolledBack':
+        steps.push({
+          kind: 'revert',
+          moves: e.restores.map((r) => ({ seat: r.seat, coin: r.coin, to: r.to })),
+          ms: T.revertMs,
+        });
         break;
       case 'killed':
         steps.push({ kind: 'burst', square: e.square, victim: e.victim, ms: T.burstMs, show: !reduced });
@@ -140,7 +155,7 @@ export function planFrame(events: readonly ViewEvent[], reduced: boolean): Frame
 export function planDuration(p: FramePlan): number {
   let t = p.settleMs;
   for (const s of p.steps) {
-    if (s.kind === 'dice' || s.kind === 'hiddenBeat' || s.kind === 'burst' || s.kind === 'notice') t += s.ms;
+    if (s.kind === 'dice' || s.kind === 'hiddenBeat' || s.kind === 'burst' || s.kind === 'notice' || s.kind === 'revert') t += s.ms;
     if (s.kind === 'hop') t += s.msPerHop * s.path.length;
   }
   return t;

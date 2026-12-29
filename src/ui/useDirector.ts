@@ -12,6 +12,8 @@ export interface BoardApi {
   /** Smoke over the seat's coins that are currently drawn on the track (public: used when going private). */
   smoke(seat: Seat): void;
   burst(square: number, victim: Seat): void;
+  /** Slide the given coins straight to a square, all at once (turn undone by a third six). Silent. */
+  glide(moves: { seat: Seat; coin: number; to: number }[], ms: number): Promise<void>;
 }
 
 export interface DiceState {
@@ -85,6 +87,9 @@ export function useDirector(frames: Frame[], reduced: boolean, apiRef: MutableRe
                 step.hop ? apiRef.current?.hop(step.seat, step.hop.coin, step.hop.path, step.hop.msPerHop, false) : undefined,
               ]);
               setNotice(null);
+              break;
+            case 'revert':
+              await Promise.all([sleep(step.ms), apiRef.current?.glide(step.moves, step.ms)]);
               break;
             case 'burst':
               if (step.show) apiRef.current?.burst(step.square, step.victim);

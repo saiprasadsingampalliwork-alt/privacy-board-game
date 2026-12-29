@@ -7,6 +7,7 @@ import {
   type GameEvent,
   type GameState,
   type PlayerState,
+  type Restore,
   type ReduceResult,
   type Seat,
 } from './types';
@@ -28,6 +29,7 @@ export function createGame(playerCount: number): GameState {
     consecutiveSixes: 0,
     privacy: null,
     winner: null,
+    turnStart: null,
   };
 }
 
@@ -141,6 +143,9 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
       if (s.phase !== 'awaitRoll') return fail('Not waiting for a roll');
       const v = action.value;
       if (!Number.isInteger(v) || v < 1 || v > 6) return fail('Dice value must be 1–6');
+      if (s.rollsThisTurn === 0) {
+        s.turnStart = { coins: s.players.map((p) => ({ seat: p.seat, coins: [...p.coins] })), tokenEarned: false };
+      }
       s.rollsThisTurn++;
       events.push({ type: 'rolled', seat: me.seat, value: v });
 
@@ -148,6 +153,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
         s.consecutiveSixes++;
         if (s.consecutiveSixes >= 3) {
           events.push({ type: 'sixVoided', seat: me.seat });
+          rollBackTurn(s, events);
           endTurn(s, events);
           return { ok: true, state: s, events };
         }
@@ -217,6 +223,7 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
           }
         } else if (!me.hasToken) {
           me.hasToken = true;
+          if (s.turnStart) s.turnStart.tokenEarned = true;
           events.push({ type: 'tokenEarned', seat: me.seat });
         }
       }
@@ -286,6 +293,7 @@ export function removePlayer(prev: GameState, seat: Seat): ReduceResult {
     s.roll = null;
     s.rollsThisTurn = 0;
     s.consecutiveSixes = 0;
+    s.turnStart = null;
     const next = currentPlayer(s).seat;
     events.push({ type: 'turnStarted', seat: next });
     if (s.privacy && s.privacy.seat === next && s.privacy.exposed) {
@@ -314,6 +322,7 @@ function endTurn(s: GameState, events: GameEvent[]): void {
   s.roll = null;
   s.rollsThisTurn = 0;
   s.consecutiveSixes = 0;
+  s.turnStart = null;
   const next = currentPlayer(s).seat;
   events.push({ type: 'turnStarted', seat: next });
 
@@ -321,4 +330,35 @@ function endTurn(s: GameState, events: GameEvent[]): void {
     s.privacy.exposed = false;
     events.push({ type: 'privacyRehidden', seat: next });
   }
+}
+
+/**
+ * Third six: put every coin back where it stood at the start of the turn and take back any token
+ * earned this turn. Privacy is left alone (activated, cancelled or ended stays that way), and the
+ * caller ends the turn, so it still counts on the privacy clock. Coins of players who have since
+ * left are ignored.
+ */
+function rollBackTurn(s: GameState, events: GameEvent[]): void {
+  const start = s.turnStart;
+  const restores: Restore[] = [];
+  let tokenLost = false;
+  if (start) {
+    for (const snap of start.coins) {
+      const p = s.players.find((x) => x.seat === snap.seat);
+      if (!p) continue;
+      const concealed = isHidden(s, p.seat);
+      snap.coins.forEach((to, coin) => {
+        const from = p.coins[coin]!;
+        if (from === to) return;
+        restores.push({ seat: p.seat, coin, from, to, concealed });
+        p.coins[coin] = to;
+      });
+    }
+    const me = currentPlayer(s);
+    if (start.tokenEarned && me.hasToken) {
+      me.hasToken = false;
+      tokenLost = true;
+    }
+  }
+  events.push({ type: 'turnRolledBack', seat: currentPlayer(s).seat, restores, tokenLost });
 }

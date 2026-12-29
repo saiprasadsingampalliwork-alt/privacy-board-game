@@ -49,14 +49,14 @@ describe('rolling and leaving base', () => {
     expect(currentPlayer(r.state).seat).toBe(0);
     expect(r.state.phase).toBe('awaitRoll');
   });
-  it('the third consecutive six is void and ends the turn', () => {
+  it('the third consecutive six cancels the turn and passes it on', () => {
     const s = make({ coins: { 0: [10] } });
     let r = play(s, roll(6), move(0)); // 16
     r = play(r.state, roll(6), move(0)); // 22
     expect(getPlayer(r.state, 0).coins[0]).toBe(22);
     r = play(r.state, roll(6));
     expect(has(r.events, 'sixVoided')).toBe(true);
-    expect(getPlayer(r.state, 0).coins[0]).toBe(22);
+    expect(getPlayer(r.state, 0).coins[0]).toBe(10); // back to where the turn began
     expect(currentPlayer(r.state).seat).toBe(1);
   });
   it('the six counter resets between turns', () => {

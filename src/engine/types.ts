@@ -42,6 +42,17 @@ export interface GameState {
   consecutiveSixes: number;
   privacy: PrivacyState | null;
   winner: Seat | null;
+  /**
+   * How the board looked when the current turn's first roll was made, so a third six can undo the
+   * turn. Null until that first roll. Never sent to clients.
+   */
+  turnStart: TurnStart | null;
+}
+
+export interface TurnStart {
+  coins: { seat: Seat; coins: number[] }[];
+  /** The mover earned a privacy token during this turn. */
+  tokenEarned: boolean;
 }
 
 export type Action =
@@ -58,6 +69,14 @@ export type Action =
 
 export type PrivacyEndReason = 'expired' | 'cancelled' | 'noCoins' | 'left';
 
+export interface Restore {
+  seat: Seat;
+  coin: number;
+  from: number;
+  to: number;
+  concealed: boolean;
+}
+
 export type GameEvent =
   | { type: 'turnStarted'; seat: Seat }
   | { type: 'turnSkipped'; seat: Seat }
@@ -69,6 +88,11 @@ export type GameEvent =
   | { type: 'privacyRehidden'; seat: Seat }
   | { type: 'rolled'; seat: Seat; value: number }
   | { type: 'sixVoided'; seat: Seat }
+  /**
+   * The third six undid the whole turn: every coin that changed goes back to where it stood at the
+   * start of the turn. `concealed` entries belong to the hidden player; only their owner is told.
+   */
+  | { type: 'turnRolledBack'; seat: Seat; restores: Restore[]; tokenLost: boolean }
   | { type: 'noMoves'; seat: Seat; concealed: boolean }
   | {
       type: 'moved';
