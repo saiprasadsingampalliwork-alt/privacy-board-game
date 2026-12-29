@@ -7,6 +7,8 @@ import {
   type GameEvent,
   type GameState,
   reduce,
+  removePlayer,
+  type ReduceResult,
   type Seat,
   seatsFor,
   visibleEventsFor,
@@ -20,6 +22,7 @@ import type {
   GameSnapshotMsg,
   JoinAck,
   LogLine,
+  Pause,
   PlayerInfo,
   RoomInfo,
   RoomPhase,
@@ -44,6 +47,10 @@ interface Member {
   /** Socket that currently owns this member; stale sockets cannot flip presence. */
   connId: string | null;
   lobbyTimer: ReturnType<typeof setTimeout> | null;
+  /** In a running game: dropped for longer than the grace period, so their turns are skipped. */
+  away: boolean;
+  graceEndsAt: number;
+  graceTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface Room {
@@ -56,6 +63,9 @@ interface Room {
   log: LogLine[];
   nextLine: number;
   lastConnectedAt: number;
+  /** A game has been started at least once: nobody new may join any more. */
+  started: boolean;
+  skipTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export interface Deps {
@@ -130,6 +140,8 @@ export class RoomService {
       log: [],
       nextLine: 1,
       lastConnectedAt: this.deps.now(),
+      started: false,
+      skipTimer: null,
     };
     this.rooms.set(code, room);
     this.broadcastRoom(room);
@@ -158,7 +170,7 @@ export class RoomService {
       return { ok: true, code, token: member.token, playerId: member.id };
     }
 
-    if (room.phase !== 'lobby') return refuse('already_started', 'This game has already started.');
+    if (room.phase !== 'lobby' || room.started) return refuse('already_started', 'This game has already started.');
     if (room.members.length >= this.cfg.maxPlayers) return refuse('room_full', 'This room is full.');
 
     const member = this.newMember(sanitizeName(rawName, `Player ${room.members.length + 1}`), connId);
@@ -185,20 +197,55 @@ export class RoomService {
     });
     room.game = createGame(room.members.length);
     room.phase = 'playing';
+    room.started = true;
     room.seq = 0;
+    room.log = [];
     this.broadcastRoom(room);
     for (const m of room.members) this.sendSnapshot(room, m);
     return { ok: true };
   }
 
+  /** Leaves for good. In a running game the player's coins leave the board and the others play on. */
   leaveRoom(code: string, memberId: string): Ack {
     const room = this.rooms.get(code);
     const member = room?.members.find((m) => m.id === memberId);
     if (!room || !member) return fail('not_in_room', 'You are not in this room.');
-    if (room.phase !== 'lobby') {
-      return fail('wrong_phase', 'Leaving a game in progress is not available yet.');
+
+    if (room.phase === 'playing' && room.game && member.seat !== null) {
+      const result = removePlayer(room.game, member.seat);
+      if (!result.ok) return fail('illegal', result.error);
+      this.removeMember(room, member); // before sending, so the leaver gets no frame
+      if (this.rooms.has(room.code)) {
+        this.commit(room, result);
+        this.broadcastRoom(room);
+        this.pump(room);
+      }
+      return { ok: true };
     }
-    this.removeFromLobby(room, member);
+    this.removeMember(room, member);
+    return { ok: true };
+  }
+
+  /** Host only, after a game ends: the same players go back to the lobby for another game. */
+  rematch(code: string, memberId: string): Ack {
+    const room = this.rooms.get(code);
+    const member = room?.members.find((m) => m.id === memberId);
+    if (!room || !member) return fail('not_in_room', 'You are not in this room.');
+    if (room.hostId !== memberId) return fail('not_host', 'Only the host can start a new game.');
+    if (room.phase !== 'over') return fail('wrong_phase', 'The game is not over yet.');
+    room.phase = 'lobby';
+    room.game = null;
+    room.seq = 0;
+    room.log = [];
+    for (const m of room.members) {
+      m.seat = null;
+      m.away = false;
+      if (m.graceTimer) clearTimeout(m.graceTimer);
+      m.graceTimer = null;
+      // Anyone not here for the new lobby is dropped after the usual lobby grace.
+      if (!m.connected) m.lobbyTimer = setTimeout(() => this.removeMember(room, m), this.cfg.lobbyGraceMs);
+    }
+    this.broadcastRoom(room);
     return { ok: true };
   }
 
@@ -212,9 +259,24 @@ export class RoomService {
     member.connId = null;
     room.lastConnectedAt = this.deps.now();
     if (room.phase === 'lobby') {
-      member.lobbyTimer = setTimeout(() => this.removeFromLobby(room, member), this.cfg.lobbyGraceMs);
+      member.lobbyTimer = setTimeout(() => this.removeMember(room, member), this.cfg.lobbyGraceMs);
+    } else if (room.phase === 'playing') {
+      // Everyone waits a minute for them. After that their turns are skipped until they return.
+      member.away = false;
+      member.graceEndsAt = this.deps.now() + this.cfg.gameGraceMs;
+      if (member.graceTimer) clearTimeout(member.graceTimer);
+      member.graceTimer = setTimeout(() => this.markAway(room, member), this.cfg.gameGraceMs);
     }
     this.broadcastRoom(room);
+    this.pump(room);
+  }
+
+  private markAway(room: Room, member: Member): void {
+    member.graceTimer = null;
+    if (member.connected || !room.members.includes(member)) return;
+    member.away = true;
+    this.broadcastRoom(room);
+    this.pump(room);
   }
 
   /** Deletes rooms nobody has been connected to for the TTL. Returns how many were deleted. */
@@ -236,8 +298,7 @@ export class RoomService {
   }
 
   dispose(): void {
-    for (const room of this.rooms.values()) for (const m of room.members) if (m.lobbyTimer) clearTimeout(m.lobbyTimer);
-    this.rooms.clear();
+    for (const room of [...this.rooms.values()]) this.deleteRoom(room);
   }
 
   // ---------- the game ----------
@@ -247,6 +308,7 @@ export class RoomService {
     const member = room?.members.find((m) => m.id === memberId);
     if (!room || !member) return fail('not_in_room', 'You are not in this room.');
     if (room.phase !== 'playing' || !room.game) return fail('wrong_phase', 'The game is not running.');
+    if (this.pauseOf(room)) return fail('paused', 'The game is paused. Waiting for players to reconnect.');
     if (member.seat === null || currentPlayer(room.game).seat !== member.seat) {
       return fail('not_your_turn', 'It is not your turn.');
     }
@@ -278,7 +340,13 @@ export class RoomService {
 
     const result = reduce(room.game, action);
     if (!result.ok) return fail('illegal', result.error);
+    this.commit(room, result);
+    this.pump(room);
+    return { ok: true };
+  }
 
+  /** Applies an accepted engine result: stores it, logs it, and sends every player their own view. */
+  private commit(room: Room, result: Extract<ReduceResult, { ok: true }>): void {
     room.game = result.state;
     room.seq++;
     if (result.state.phase === 'over') room.phase = 'over';
@@ -294,7 +362,39 @@ export class RoomService {
       if (m.seat !== null) this.send(m.id, 'game:frame', this.frameFor(room, m, result.events, lines));
     }
     if (room.phase === 'over') this.broadcastRoom(room);
-    return { ok: true };
+  }
+
+  // ---------- pausing and skipping ----------
+
+  /** Why the game cannot proceed right now, or null. */
+  private pauseOf(room: Room): Pause | null {
+    if (room.phase !== 'playing') return null;
+    if (room.members.filter((m) => m.connected).length < 2) return { kind: 'alone' };
+    const waiting = room.members.filter((m) => !m.connected && !m.away);
+    if (waiting.length === 0) return null;
+    const until = Math.max(...waiting.map((m) => m.graceEndsAt));
+    return { kind: 'reconnect', msLeft: Math.max(0, until - this.deps.now()) };
+  }
+
+  private currentMember(room: Room): Member | undefined {
+    const seat = room.game ? currentPlayer(room.game).seat : null;
+    return room.members.find((m) => m.seat === seat);
+  }
+
+  /** If it is an away player's turn and the game is not paused, schedule skipping it. */
+  private pump(room: Room): void {
+    if (room.skipTimer || room.phase !== 'playing' || !room.game) return;
+    if (this.pauseOf(room) || this.currentMember(room)?.connected !== false) return;
+    room.skipTimer = setTimeout(() => {
+      room.skipTimer = null;
+      if (!this.rooms.has(room.code) || room.phase !== 'playing' || !room.game) return;
+      // Things may have changed during the delay: they may be back, or someone else may have dropped.
+      if (this.pauseOf(room) || this.currentMember(room)?.connected !== false) return;
+      const result = reduce(room.game, { type: 'SKIP_TURN' });
+      if (!result.ok) return;
+      this.commit(room, result);
+      this.pump(room); // several away players in a row are skipped one after another
+    }, this.cfg.skipDelayMs);
   }
 
   resync(code: string, memberId: string): void {
@@ -316,6 +416,9 @@ export class RoomService {
       connected: true,
       connId,
       lobbyTimer: null,
+      away: false,
+      graceEndsAt: 0,
+      graceTimer: null,
     };
   }
 
@@ -324,12 +427,16 @@ export class RoomService {
     const old = member.connId;
     if (member.lobbyTimer) clearTimeout(member.lobbyTimer);
     member.lobbyTimer = null;
+    if (member.graceTimer) clearTimeout(member.graceTimer);
+    member.graceTimer = null;
+    member.away = false;
     member.connected = true;
     member.connId = connId; // set before anything is sent, so messages reach the new socket
     room.lastConnectedAt = this.deps.now();
     if (old && old !== connId) this.dropConn(old);
     this.broadcastRoom(room);
     if (room.game && member.seat !== null) this.sendSnapshot(room, member);
+    this.pump(room);
   }
 
   /** The socket currently owning a member, for the transport layer. */
@@ -341,8 +448,9 @@ export class RoomService {
     return null;
   }
 
-  private removeFromLobby(room: Room, member: Member): void {
+  private removeMember(room: Room, member: Member): void {
     if (member.lobbyTimer) clearTimeout(member.lobbyTimer);
+    if (member.graceTimer) clearTimeout(member.graceTimer);
     room.members = room.members.filter((m) => m !== member);
     if (room.members.length === 0) return void this.deleteRoom(room);
     if (room.hostId === member.id) room.hostId = (room.members.find((m) => m.connected) ?? room.members[0]!).id;
@@ -350,7 +458,11 @@ export class RoomService {
   }
 
   private deleteRoom(room: Room): void {
-    for (const m of room.members) if (m.lobbyTimer) clearTimeout(m.lobbyTimer);
+    for (const m of room.members) {
+      if (m.lobbyTimer) clearTimeout(m.lobbyTimer);
+      if (m.graceTimer) clearTimeout(m.graceTimer);
+    }
+    if (room.skipTimer) clearTimeout(room.skipTimer);
     this.rooms.delete(room.code);
   }
 
@@ -360,10 +472,11 @@ export class RoomService {
       name: m.name,
       seat: m.seat,
       connected: m.connected,
+      away: m.away,
       isHost: m.id === room.hostId,
       you: m.id === viewer.id,
     }));
-    return { code: room.code, phase: room.phase, players, youId: viewer.id };
+    return { code: room.code, phase: room.phase, players, youId: viewer.id, pause: this.pauseOf(room), closed: room.started };
   }
 
   private broadcastRoom(room: Room): void {

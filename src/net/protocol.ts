@@ -27,15 +27,28 @@ export interface PlayerInfo {
   /** Null until the game starts. */
   seat: Seat | null;
   connected: boolean;
+  /** Disconnected for longer than the grace period: their turns are skipped until they return. */
+  away: boolean;
   isHost: boolean;
   you: boolean;
 }
+
+/** Why nobody can act right now. */
+export type Pause =
+  /** Someone just dropped: everyone waits up to `msLeft` for them to come back. */
+  | { kind: 'reconnect'; msLeft: number }
+  /** Fewer than two players are connected: the game waits as long as it takes. */
+  | { kind: 'alone' };
 
 export interface RoomInfo {
   code: string;
   phase: RoomPhase;
   players: PlayerInfo[];
   youId: string;
+  /** Null while the game is running normally (or not running at all). */
+  pause: Pause | null;
+  /** No new players can join (the game has started once). */
+  closed: boolean;
 }
 
 export interface GameFrameMsg {
@@ -69,6 +82,7 @@ export type ErrorCode =
   | 'not_in_room'
   | 'not_your_turn'
   | 'illegal'
+  | 'paused'
   | 'wrong_phase';
 
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: ErrorCode; message: string; retryAfterMs?: number };
@@ -80,7 +94,10 @@ export interface ClientToServer {
   /** With a token this re-binds a returning player to their seat. */
   'room:join': (req: { code: string; name: string; token?: string }, ack: (r: JoinAck) => void) => void;
   'room:start': (ack: (r: Ack) => void) => void;
+  /** Leaves for good. In a running game this removes the player's coins. */
   'room:leave': (ack: (r: Ack) => void) => void;
+  /** Host only, after a game ends: back to the lobby with the same players. */
+  'room:rematch': (ack: (r: Ack) => void) => void;
   'game:action': (intent: ClientIntent, ack: (r: Ack) => void) => void;
   'game:resync': () => void;
 }

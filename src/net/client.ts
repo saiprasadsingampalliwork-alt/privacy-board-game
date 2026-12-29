@@ -100,6 +100,11 @@ export class OnlineClient {
     return this.call('room:start');
   }
 
+  rematch(): Promise<Ack> {
+    return this.call('room:rematch');
+  }
+
+  /** Leaves for good: in a running game this removes your coins and you cannot come back. */
   async leave(): Promise<Ack> {
     const r = await this.call<Ack>('room:leave');
     if (r.ok) this.session = null;

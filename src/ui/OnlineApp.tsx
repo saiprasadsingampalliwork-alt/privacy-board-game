@@ -31,6 +31,14 @@ export function OnlineApp({ inviteCode, onExit }: { inviteCode: string | null; o
           mySeat: me?.seat ?? 0,
           names,
           offline: o.room.players.filter((p) => !p.connected && p.seat !== null).map((p) => p.seat as Seat),
+          away: o.room.players.filter((p) => p.away && p.seat !== null).map((p) => p.seat as Seat),
+          pause: o.room.pause,
+          pauseAt: o.roomAt,
+          isHost: !!me?.isHost,
+          onLeave: () => {
+            void o.leaveRoom().then((left) => left && onExit());
+          },
+          onPlayAgain: () => void o.playAgain(),
           sending: o.sending,
           status: o.status,
         }}
@@ -172,17 +180,21 @@ function Lobby({ room, o, onExit }: { room: RoomInfo; o: ReturnType<typeof useOn
 
   return (
     <main className="setup online">
-      <h1>Room {room.code}</h1>
-      <p className="tag">Share the link. The host starts once 2–4 players have joined.</p>
+      <h1>{room.closed ? 'Play again' : `Room ${room.code}`}</h1>
+      <p className="tag">
+        {room.closed ? 'Same players, new game. The host starts when everyone is here.' : 'Share the link. The host starts once 2–4 players have joined.'}
+      </p>
       {o.status !== 'online' && <div className="banner warn">Connection lost. Reconnecting…</div>}
       <Notice text={o.notice} onClose={o.dismissNotice} />
 
+      {!room.closed && (
       <div className="inviteRow">
         <input id="invite-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
         <button className="btn primary" onClick={copy}>
           {copied === 'ok' ? 'Copied!' : 'Copy invite link'}
         </button>
       </div>
+      )}
       {copied === 'manual' && <p className="hint small">Could not copy automatically. The link is selected: copy it by hand.</p>}
 
       <ul className="lobbyList">
@@ -195,7 +207,7 @@ function Lobby({ room, o, onExit }: { room: RoomInfo; o: ReturnType<typeof useOn
             {!p.connected && <span className="pill offline">offline</span>}
           </motion.li>
         ))}
-        {Array.from({ length: Math.max(0, 2 - n) }, (_, i) => (
+        {!room.closed && Array.from({ length: Math.max(0, 2 - n) }, (_, i) => (
           <li key={`empty${i}`} className="empty">
             <span className="num">{n + i + 1}</span>
             <span className="pname">Waiting for a player…</span>
@@ -213,11 +225,10 @@ function Lobby({ room, o, onExit }: { room: RoomInfo; o: ReturnType<typeof useOn
       <button
         className="btn ghost"
         onClick={async () => {
-          await o.leaveLobby();
-          onExit();
+          if (await o.leaveRoom()) onExit();
         }}
       >
-        Leave room
+        {room.closed ? 'Leave' : 'Leave room'}
       </button>
     </main>
   );

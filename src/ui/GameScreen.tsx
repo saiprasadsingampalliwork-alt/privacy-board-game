@@ -1,7 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { lazy, type MutableRefObject, Suspense, useRef } from 'react';
+import { lazy, type MutableRefObject, Suspense, useEffect, useRef, useState } from 'react';
 import type { Seat, ViewState } from '../engine';
 import type { ConnStatus } from '../net/client';
+import type { Pause } from '../net/protocol';
 import type { Frame } from '../shared/frame';
 import { Board } from './Board';
 import { Dice } from './Dice';
@@ -32,6 +33,15 @@ export interface GameScreenProps {
     mySeat: Seat;
     names: Partial<Record<Seat, string>>;
     offline: Seat[];
+    /** Offline for longer than the grace period: their turns are skipped. */
+    away: Seat[];
+    pause: Pause | null;
+    /** When the pause info arrived (ms epoch), for the countdown. */
+    pauseAt: number;
+    isHost: boolean;
+    /** Leave for good. */
+    onLeave(): void;
+    onPlayAgain(): void;
     /** An action has been sent and its result has not arrived yet. */
     sending: boolean;
     status: ConnStatus;
@@ -62,7 +72,8 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
   if (local) local.revealRef.current = revealed;
 
   const view = revealed ? frame.peek : frame.plain;
-  const locked = dir.busy || !!online?.sending;
+  const paused = !!online?.pause;
+  const locked = dir.busy || !!online?.sending || paused;
   const myTurn = online ? currentSeat === online.mySeat : true;
   const nameOf = (s: Seat) => online?.names[s] ?? SEAT_NAMES[s];
   useAutoMove({ pending: autoMove.pending, busy: locked, frameId: dir.shownId, reduced, play: autoMove.play });
@@ -71,7 +82,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
   const over = view.phase === 'over';
   const myHiddenTurn = hidden !== null && hidden === cur.seat;
   const lines = frames.filter((f) => f.id <= dir.shownId).flatMap((f) => f.lines);
-  const waitingOn = online && !myTurn && !over && online.offline.includes(currentSeat) ? currentSeat : null;
+  const stalledOn = online && !over && !paused && online.offline.includes(currentSeat) ? currentSeat : null;
 
   return (
     <main className="game">
@@ -95,9 +106,17 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
           </div>
         )}
         <TurnCard view={view} dice={dir.dice} reduced={reduced} notice={dir.notice} nameOf={nameOf} you={online ? online.mySeat : null} />
-        {waitingOn !== null && (
+        {online && !over && online.pause && (
+          <PauseBanner pause={online.pause} at={online.pauseAt} names={online.offline.map(nameOf)} />
+        )}
+        {stalledOn !== null && online?.away.includes(stalledOn) && (
           <div className="banner" role="status">
-            Waiting for <strong>{nameOf(waitingOn)}</strong> to reconnect. The turn is stalled until they are back.
+            {nameOf(stalledOn)} is away. Their turn is being skipped.
+          </div>
+        )}
+        {online && !over && !paused && online.away.length > 0 && stalledOn === null && (
+          <div className="banner" role="status">
+            {online.away.map(nameOf).join(', ')} {online.away.length === 1 ? 'is' : 'are'} away: turns are skipped until they rejoin.
           </div>
         )}
 
@@ -170,6 +189,14 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
                 {online && view.winner === online.mySeat ? 'You win!' : `${nameOf(view.winner!)} wins!`}
               </h2>
               {!reduced && <Confetti color={SEAT_COLORS[view.winner!]} />}
+              {online &&
+                (online.isHost ? (
+                  <button className="btn primary" onClick={online.onPlayAgain}>
+                    Play again
+                  </button>
+                ) : (
+                  <p className="hint">Waiting for the host to start another game…</p>
+                ))}
             </motion.div>
           )}
         </AnimatePresence>
@@ -189,6 +216,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         <button className="btn ghost" onClick={onExit}>
           {exitLabel}
         </button>
+        {online && <LeaveGame over={over} onLeave={online.onLeave} />}
       </aside>
       {DevPanel && local?.dev && (
         <Suspense fallback={null}>
@@ -196,6 +224,58 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         </Suspense>
       )}
     </main>
+  );
+}
+
+/** Counts down from `msLeft` as of `at`. */
+function useCountdown(msLeft: number, at: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  return Math.max(0, Math.ceil((msLeft - (now - at)) / 1000));
+}
+
+function PauseBanner({ pause, at, names }: { pause: Pause; at: number; names: string[] }) {
+  const secs = useCountdown(pause.kind === 'reconnect' ? pause.msLeft : 0, at);
+  return (
+    <div className="banner warn" role="status">
+      {pause.kind === 'reconnect' ? (
+        <>
+          <strong>Game paused.</strong> Waiting for {names.join(', ') || 'a player'} to reconnect ({secs} s). After that, their turns are
+          skipped.
+        </>
+      ) : (
+        <>
+          <strong>Game paused.</strong> You are the only one connected. The game continues when another player is back.
+        </>
+      )}
+    </div>
+  );
+}
+
+function LeaveGame({ over, onLeave }: { over: boolean; onLeave(): void }) {
+  const [sure, setSure] = useState(false);
+  if (!sure) {
+    return (
+      <button className="btn ghost danger-text" onClick={() => (over ? onLeave() : setSure(true))}>
+        Leave game
+      </button>
+    );
+  }
+  return (
+    <div className="banner" role="alertdialog" aria-label="Leave the game?">
+      <p style={{ margin: '0 0 8px' }}>Leave for good? Your coins are removed and you cannot come back to this game.</p>
+      <div className="row">
+        <button className="btn danger" onClick={onLeave}>
+          Leave game
+        </button>
+        <button className="btn" onClick={() => setSure(false)} autoFocus>
+          Stay
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -289,7 +369,7 @@ function Scoreboard({
             <span>base {base}</span>
             <span>home {home}</span>
             {online?.mySeat === p.seat && <span className="pill you">you</span>}
-            {offline && <span className="pill offline">offline</span>}
+            {offline && <span className="pill offline">{online?.away.includes(p.seat) ? 'away' : 'offline'}</span>}
             {hid > 0 && <span className="pill">{hid} hidden</span>}
             <AnimatePresence>
               {p.hasToken && (

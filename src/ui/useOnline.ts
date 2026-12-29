@@ -9,6 +9,8 @@ export function useOnline() {
   const clientRef = useRef<OnlineClient | null>(null);
   const [status, setStatus] = useState<ConnStatus>('connecting');
   const [room, setRoom] = useState<RoomInfo | null>(null);
+  // When the room info arrived: a pause countdown is measured from here.
+  const [roomAt, setRoomAt] = useState(0);
   const [game, dispatch] = useReducer(netReducer, null);
   const [notice, setNotice] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -21,6 +23,9 @@ export function useOnline() {
       status: setStatus,
       room: (info) => {
         setRoom(info);
+        setRoomAt(Date.now());
+        // Back in the lobby (play again): the finished game is gone.
+        if (info.phase === 'lobby') dispatch({ kind: 'reset' });
         setResuming(false);
       },
       frame: (msg) => dispatch({ kind: 'frame', msg }),
@@ -92,13 +97,22 @@ export function useOnline() {
     });
   }, []);
 
-  const leaveLobby = useCallback(async () => {
+  /** Leaves for good (lobby, running game or finished game). */
+  const leaveRoom = useCallback(async () => {
     const r = await clientRef.current?.leave();
     if (r?.ok) {
       clearSession();
       setRoom(null);
       dispatch({ kind: 'reset' });
-    } else if (r) setNotice(r.message);
+      return true;
+    }
+    if (r) setNotice(r.message);
+    return false;
+  }, []);
+
+  const playAgain = useCallback(async () => {
+    const r = await clientRef.current?.rematch();
+    if (r && !r.ok) setNotice(r.message);
   }, []);
 
   /** Back to the menu without giving up the seat: it can be re-joined with the Rejoin button. */
@@ -114,6 +128,7 @@ export function useOnline() {
   return {
     status,
     room,
+    roomAt,
     game,
     notice,
     dismissNotice: () => setNotice(null),
@@ -125,7 +140,8 @@ export function useOnline() {
     join,
     resume,
     start,
-    leaveLobby,
+    leaveRoom,
+    playAgain,
     backToMenu,
     roll: useCallback(() => intent({ type: 'ROLL' }), [intent]),
     move: useCallback((coin: number) => intent({ type: 'MOVE', coin }), [intent]),

@@ -10,6 +10,10 @@ export function describeEvent(e: ViewEvent): string | null {
       return `${n(e.seat)} rolled a ${e.value}`;
     case 'sixVoided':
       return `${n(e.seat)} rolled a third six: turn lost`;
+    case 'turnSkipped':
+      return `${n(e.seat)} is away: turn skipped`;
+    case 'playerLeft':
+      return `${n(e.seat)} left the game`;
     case 'noMoves':
       return `${n(e.seat)} has no legal move`;
     case 'hiddenMove':
@@ -25,7 +29,7 @@ export function describeEvent(e: ViewEvent): string | null {
     case 'privacyActivated':
       return `${n(e.seat)} went private`;
     case 'privacyEnded':
-      return `${n(e.seat)}'s privacy ended (${e.reason === 'noCoins' ? 'no coins on track' : e.reason})`;
+      return `${n(e.seat)}'s privacy ended (${e.reason === 'noCoins' ? 'no coins on track' : e.reason === 'left' ? 'left the game' : e.reason})`;
     case 'privacyExposed':
       return `${n(e.seat)} is exposed until their next turn`;
     case 'privacyRehidden':

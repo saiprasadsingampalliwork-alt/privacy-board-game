@@ -75,7 +75,7 @@ function checkMessages(
   }
 }
 
-function play(seed: number, players: 2 | 3 | 4) {
+function play(seed: number, players: 2 | 3 | 4, withLeaves = false) {
   const rng = createRng(seed);
   const outbox: Msg[] = [];
   const svc = new RoomService((to, event, payload) => outbox.push({ to, event, payload }), defaultConfig, {
@@ -85,10 +85,12 @@ function play(seed: number, players: 2 | 3 | 4) {
   const host = svc.createRoom('1.1.1.1', 'P1', 'c0');
   if (!host.ok) throw new Error('create');
   const members = [host];
+  const connOf = new Map<string, string>([[host.playerId, 'c0']]);
   for (let i = 1; i < players; i++) {
     const j = svc.joinRoom(`2.2.2.${i}`, host.code, `P${i + 1}`, undefined, `c${i}`);
     if (!j.ok) throw new Error('join');
     members.push(j);
+    connOf.set(j.playerId, `c${i}`);
   }
   svc.startGame(host.code, host.playerId);
 
@@ -110,6 +112,7 @@ function play(seed: number, players: 2 | 3 | 4) {
 
   let steps = 0;
   let hiddenMoves = 0;
+  let leaves = 0;
   while (svc._debugGame(host.code)!.phase !== 'over') {
     if (++steps > 30000) throw new Error(`seed ${seed}: did not finish`);
     const game = svc._debugGame(host.code)!;
@@ -142,13 +145,24 @@ function play(seed: number, players: 2 | 3 | 4) {
     if (rng() < 0.03) {
       const who = members[Math.floor(rng() * members.length)]!;
       const mark = outbox.length;
-      svc.disconnect(host.code, who.playerId, `c${members.indexOf(who)}`);
+      svc.disconnect(host.code, who.playerId, connOf.get(who.playerId)!);
       svc.joinRoom('3.3.3.3', host.code, 'x', who.token, `r${steps}`);
       absorb(mark);
       checkMessages(outbox.slice(mark), seatOf, after, `seed ${seed} step ${steps} reconnect`, seenLines);
     }
+    // now and then someone leaves for good: the frame the others get must be just as clean
+    if (withLeaves && after.phase !== 'over' && rng() < 0.01) {
+      const who = members[Math.floor(rng() * members.length)]!;
+      const mark = outbox.length;
+      expect(svc.leaveRoom(host.code, who.playerId)).toEqual({ ok: true });
+      members.splice(members.indexOf(who), 1);
+      absorb(mark);
+      expect(outbox.slice(mark).filter((m) => m.to === who.playerId && m.event !== 'room:update')).toEqual([]);
+      checkMessages(outbox.slice(mark), seatOf, svc._debugGame(host.code)!, `seed ${seed} step ${steps} leave`, seenLines);
+      leaves++;
+    }
   }
-  return { steps, hiddenMoves };
+  return { steps, hiddenMoves, leaves };
 }
 
 describe('server never leaks hidden coins (seeded random games)', () => {
@@ -159,6 +173,13 @@ describe('server never leaks hidden coins (seeded random games)', () => {
     }
     // make sure the interesting path (a hidden player acting, seen by others) was exercised
     expect(hiddenMoves).toBeGreaterThan(20);
+  }, 120_000);
+  it('holds when players leave mid-game (coins removed, hidden player gone, last one wins)', () => {
+    let leaves = 0;
+    for (const n of [3, 4] as const) {
+      for (let seed = 1; seed <= 40; seed++) leaves += play(seed, n, true).leaves;
+    }
+    expect(leaves).toBeGreaterThan(10);
   }, 120_000);
   it('is reproducible for a given seed', () => {
     expect(play(7, 3)).toEqual(play(7, 3));

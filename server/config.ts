@@ -3,6 +3,10 @@ export interface ServerConfig {
   maxPlayers: number;
   /** Lobby members who stay disconnected this long are removed. */
   lobbyGraceMs: number;
+  /** After a player drops mid-game, everyone waits this long for them before their turns are skipped. */
+  gameGraceMs: number;
+  /** Pause before an away player's turn is skipped, so the others can see whose turn it was. */
+  skipDelayMs: number;
   /** A room with nobody connected for this long is deleted. */
   emptyRoomTtlMs: number;
   sweepIntervalMs: number;
@@ -24,6 +28,8 @@ export const defaultConfig: ServerConfig = {
   port: Number(process.env.PORT ?? 3001),
   maxPlayers: 4,
   lobbyGraceMs: 60_000,
+  gameGraceMs: 60_000,
+  skipDelayMs: 1500,
   emptyRoomTtlMs: 30 * 60_000,
   sweepIntervalMs: 60_000,
   logSize: 40,

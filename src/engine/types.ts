@@ -49,12 +49,19 @@ export type Action =
   | { type: 'CANCEL_PRIVACY' }
   /** The dice value is supplied by the caller so the engine stays deterministic. */
   | { type: 'ROLL'; value: number }
-  | { type: 'MOVE'; coin: number };
+  | { type: 'MOVE'; coin: number }
+  /**
+   * The server ends the current player's turn because they are away. Valid in any phase; a pending
+   * roll is dropped. The turn counts like any other for the privacy clock.
+   */
+  | { type: 'SKIP_TURN' };
 
-export type PrivacyEndReason = 'expired' | 'cancelled' | 'noCoins';
+export type PrivacyEndReason = 'expired' | 'cancelled' | 'noCoins' | 'left';
 
 export type GameEvent =
   | { type: 'turnStarted'; seat: Seat }
+  | { type: 'turnSkipped'; seat: Seat }
+  | { type: 'playerLeft'; seat: Seat }
   | { type: 'turnEnded'; seat: Seat }
   | { type: 'privacyActivated'; seat: Seat }
   | { type: 'privacyEnded'; seat: Seat; reason: PrivacyEndReason }

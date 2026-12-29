@@ -106,6 +106,13 @@ export function createApp(
       ack(r);
     });
 
+    socket.on('room:rematch', (ack) => {
+      if (typeof ack !== 'function') return;
+      const { code, memberId } = socket.data;
+      if (!code || !memberId) return ack({ ok: false, error: 'not_in_room', message: 'Join a room first.' });
+      ack(service.rematch(code, memberId));
+    });
+
     socket.on('game:action', (intent: ClientIntent, ack) => {
       if (typeof ack !== 'function') return;
       const { code, memberId } = socket.data;

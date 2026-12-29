@@ -131,6 +131,12 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
       return { ok: true, state: s, events };
     }
 
+    case 'SKIP_TURN': {
+      events.push({ type: 'turnSkipped', seat: me.seat });
+      endTurn(s, events);
+      return { ok: true, state: s, events };
+    }
+
     case 'ROLL': {
       if (s.phase !== 'awaitRoll') return fail('Not waiting for a roll');
       const v = action.value;
@@ -241,6 +247,53 @@ export function reduce(prev: GameState, action: Action): ReduceResult {
       return { ok: true, state: s, events };
     }
   }
+}
+
+/**
+ * Removes a player for good (they chose to leave). Their coins and token leave the board.
+ * If it was their turn, the next player starts a fresh turn. With one player left, that player wins.
+ * Not a normal action: only the server calls it, and never from a client request.
+ */
+export function removePlayer(prev: GameState, seat: Seat): ReduceResult {
+  if (prev.phase === 'over') return fail('The game is over');
+  const index = prev.players.findIndex((p) => p.seat === seat);
+  if (index < 0) return fail('No such player');
+  const s = structuredClone(prev);
+  const events: GameEvent[] = [{ type: 'playerLeft', seat }];
+  const wasCurrent = index === s.current;
+
+  s.players.splice(index, 1);
+  if (s.privacy?.seat === seat) {
+    s.privacy = null;
+    events.push({ type: 'privacyEnded', seat, reason: 'left' });
+  }
+
+  if (s.players.length === 1) {
+    const winner = s.players[0]!;
+    s.current = 0;
+    s.phase = 'over';
+    s.winner = winner.seat;
+    s.roll = null;
+    events.push({ type: 'won', seat: winner.seat });
+    return { ok: true, state: s, events };
+  }
+
+  if (index < s.current) s.current--;
+  if (wasCurrent) {
+    // The next player slid into this index. Start their turn from scratch.
+    s.current %= s.players.length;
+    s.phase = 'awaitRoll';
+    s.roll = null;
+    s.rollsThisTurn = 0;
+    s.consecutiveSixes = 0;
+    const next = currentPlayer(s).seat;
+    events.push({ type: 'turnStarted', seat: next });
+    if (s.privacy && s.privacy.seat === next && s.privacy.exposed) {
+      s.privacy.exposed = false;
+      events.push({ type: 'privacyRehidden', seat: next });
+    }
+  }
+  return { ok: true, state: s, events };
 }
 
 /** Ends the current turn, ticks the privacy clock, and starts the next player's turn. */

@@ -100,3 +100,47 @@ describe('OnlineClient against the real server', () => {
     expect(a.log.lost[0]).toMatch(/another window/);
   });
 });
+
+describe('pause, skip, leave and play again over real sockets', () => {
+  async function three() {
+    await app.close();
+    app = createApp(
+      { ...defaultConfig, gameGraceMs: 400, skipDelayMs: 100, rate: { ...defaultConfig.rate, createLimit: 99 } },
+      { ...defaultDeps, rollDie: () => 3 },
+    );
+    url = `http://localhost:${await app.listen(0)}`;
+    const [a, b, c] = [make(), make(), make()];
+    await until(() => [a, b, c].every((x) => x.log.status.includes('online')));
+    const created = await a.client.create('Ann');
+    if (!created.ok) throw new Error('create');
+    await b.client.join(created.code, 'Ben');
+    await c.client.join(created.code, 'Cat');
+    await a.client.start();
+    await until(() => [a, b, c].every((x) => x.log.snaps.length === 1));
+    return { a, b, c, code: created.code };
+  }
+
+  it('pauses on a drop, then skips the absent player and carries on', async () => {
+    const { a, b, c } = await three();
+    b.client.close(); // Ben vanishes
+    await until(() => a.log.rooms.at(-1)?.pause?.kind === 'reconnect');
+    expect(await a.client.intent({ type: 'ROLL' })).toMatchObject({ ok: false, error: 'paused' });
+    await until(() => a.log.rooms.at(-1)?.pause === null, 3000);
+    expect(a.log.rooms.at(-1)!.players.find((p) => p.name === 'Ben')).toMatchObject({ away: true });
+    await a.client.intent({ type: 'ROLL' }); // Ann rolls a 3 → Ben's turn → skipped → Cat's turn
+    await until(() => c.log.frames.some((f) => f.lines.some((l) => l.text === 'Green is away: turn skipped')));
+    expect(await c.client.intent({ type: 'ROLL' })).toEqual({ ok: true });
+  });
+
+  it('leave game removes the player for the others; play again returns everyone to the lobby', async () => {
+    const { a, b, c } = await three();
+    expect(await b.client.leave()).toEqual({ ok: true });
+    await until(() => a.log.frames.some((f) => f.lines.some((l) => l.text === 'Green left the game')));
+    expect(a.log.rooms.at(-1)!.players).toHaveLength(2);
+    expect(await c.client.leave()).toEqual({ ok: true }); // Ann wins by forfeit
+    await until(() => a.log.rooms.at(-1)?.phase === 'over');
+    expect(await a.client.rematch()).toEqual({ ok: true });
+    await until(() => a.log.rooms.at(-1)?.phase === 'lobby');
+    expect(a.log.rooms.at(-1)).toMatchObject({ closed: true, pause: null });
+  });
+});
