@@ -119,7 +119,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
       ? `${nameOf(dir.notice.seat as Seat)} ${dir.notice.text}`
       : dir.notice.text
     : rolled
-      ? `${rolled}${view.legalMoves.length > 0 && myTurn ? ' Pick a coin.' : ''}`
+      ? `${rolled}${view.legalMoves.length > 0 && myTurn ? ' Pick a pawn.' : ''}`
       : online && !myTurn
         ? `Waiting for ${nameOf(currentSeat)}…`
         : 'Tap Roll dice.';
@@ -129,7 +129,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         ? 'No coin can move with this roll.'
         : 'Peek (hold Space), then click the coin you want to move.'
       : null;
-  const who = online && myTurn ? `Your turn, ${nameOf(cur.seat)}!` : `${nameOf(cur.seat)}'s turn!`;
+  const who = online && myTurn ? `Your turn, ${nameOf(cur.seat)}` : `${nameOf(cur.seat)}'s turn`;
   const showPeek = !!local && hidden !== null && !autoReveal;
 
   return (
@@ -137,7 +137,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
       <header className="top">
         <button className="roundbtn" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
           <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M5 7h14M5 12h14M5 17h14" />
+            <path d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
         <h1>Privacy Ludo</h1>
@@ -180,15 +180,6 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
         </div>
         <section className="boardWrap">
           <Board view={view} peeking={revealed} locked={locked} reduced={reduced} apiRef={apiRef} onMove={(c) => !locked && myTurn && actions.move(c)} />
-          <AnimatePresence>
-            {hidden !== null && (online || autoReveal || !revealed) && (
-              <motion.div className="veilNote" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                {revealed && (online || autoReveal)
-                  ? 'Your coins are hidden from the others'
-                  : `${nameOf(hidden)}'s coins are hidden`}
-              </motion.div>
-            )}
-          </AnimatePresence>
         </section>
         <div className="badgeRow">
           {badge(3)}
@@ -278,7 +269,7 @@ export function GameScreen({ frames, actions, autoMove, local, online, onExit, e
                 )}
                 {view.privacy && (
                   <button className="pbtn" disabled={!view.canCancel || locked || !myTurn} onClick={() => !locked && myTurn && actions.cancel()}>
-                    Cancel privacy
+                    Cancel
                   </button>
                 )}
                 {view.phase === 'awaitRoll' && (!online || myTurn) && (
@@ -362,9 +353,9 @@ function Confetti({ color }: { color: string }) {
         <motion.span
           key={i}
           style={{ left: `${(i * 37) % 100}%`, background: i % 3 ? color : '#fff' }}
-          initial={{ y: -20, opacity: 1, rotate: 0 }}
-          animate={{ y: 220, opacity: 0, rotate: 360 + i * 20 }}
-          transition={{ duration: 1.6 + (i % 5) * 0.2, delay: (i % 7) * 0.08, ease: 'easeIn' }}
+          initial={{ y: -20, opacity: 1 }}
+          animate={{ y: 220, opacity: 0 }}
+          transition={{ duration: 2 + (i % 5) * 0.2, delay: (i % 7) * 0.1, ease: (p: number) => Math.floor(p * 12) / 12 }}
         />
       ))}
     </div>
@@ -394,10 +385,8 @@ function Badge({
   const offline = online?.offline.includes(seat) ?? false;
   const name = nameOf(seat);
   return (
-    <div className={`badge${isTurn ? ' turn' : ''}${notice?.seat === seat ? ' beat' : ''}${offline ? ' off' : ''}`}>
-      <span className="avatar" style={{ ['--a' as string]: SEAT_COLORS[seat] }}>
-        {name.charAt(0).toUpperCase()}
-      </span>
+    <div style={{ ['--a-line' as string]: SEAT_COLORS[seat] }} className={`badge${isTurn ? ' turn' : ''}${notice?.seat === seat ? ' beat' : ''}${offline ? ' off' : ''}`}>
+      <span className="avatar" style={{ ['--a' as string]: SEAT_COLORS[seat] }} aria-hidden />
       <span className="info">
         <span className="nm">{name}</span>
         <span className="st">{hid > 0 ? 'Hidden' : `${home} home`}</span>

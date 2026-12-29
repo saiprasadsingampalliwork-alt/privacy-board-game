@@ -1,7 +1,9 @@
-/** Toy palette: a light, main and deep shade per seat (red, green, yellow, blue). */
+/** Earth tones: maroon, olive, mustard, deep teal. */
 export const TONES = [
-  { light: '#ff8a92', main: '#ef4b56', deep: '#b82432' },
-  { light: '#55dd93', main: '#22b866', deep: '#0f7f42' },
-  { light: '#ffd75c', main: '#f7b928', deep: '#bf8a06' },
-  { light: '#6db4ff', main: '#2f8bf0', deep: '#175bb5' },
+  { light: '#a8404f', main: '#7a1f2e', deep: '#4d121c' },
+  { light: '#a3b04e', main: '#7d8a35', deep: '#4f5822' },
+  { light: '#e8b957', main: '#d19a2b', deep: '#8f6414' },
+  { light: '#3b7f96', main: '#1d5468', deep: '#0f3342' },
 ] as const;
+export const INK = '#17120e';
+export const CREAM = '#efe6d0';

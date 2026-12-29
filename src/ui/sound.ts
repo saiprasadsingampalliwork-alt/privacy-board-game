@@ -114,46 +114,41 @@ class Voice {
   }
 }
 
-/** Soft, toy-like timbres: sines and triangles, short, nothing harsh. */
+/** Soft 8-bit voices: low-volume square and triangle waves, short, nothing sharp. */
 const SOUNDS: Record<Cue, (v: Voice) => void> = {
-  // wooden "tok tok tok" of a die tumbling
+  // a quick run of flat blips while the die flickers
   dice: (v) => {
-    for (let i = 0; i < 6; i++) {
-      v.tone('sine', 300 + ((i * 97) % 140), 180, i * 0.1, 0.07, 0.3);
-      v.noise(i * 0.1, 0.04, 0.12, 'lowpass', 1800, 0);
-    }
+    for (let i = 0; i < 5; i++) v.tone('square', 260 + ((i * 53) % 90), 0, i * 0.15, 0.05, 0.07);
   },
-  // little bouncy "pip" when a pawn lands
-  hop: (v) => v.tone('sine', 520, 780, 0, 0.09, 0.28),
-  // Always exactly this: three soft bloops. No input, no variation.
+  hop: (v) => v.tone('square', 392, 0, 0, 0.06, 0.08),
+  // Always exactly this: three even blips. No input, no variation.
   hidden: (v) => {
-    for (const t of [0, 0.14, 0.28]) v.tone('sine', 420, 520, t, 0.08, 0.2);
+    for (const t of [0, 0.14, 0.28]) v.tone('triangle', 330, 0, t, 0.08, 0.2);
   },
-  // a cartoon "pop" with a boing
+  // a short falling run, gentle
   kill: (v) => {
-    v.tone('sine', 900, 200, 0, 0.18, 0.4);
-    v.tone('triangle', 240, 420, 0.1, 0.25, 0.22);
-    v.noise(0, 0.08, 0.25, 'bandpass', 2400, 0, 2);
+    [392, 330, 262, 196].forEach((f, i) => v.tone('square', f, 0, i * 0.07, 0.09, 0.08));
   },
-  // soft airy "poof"
+  // soft rising crumble
   smoke: (v) => {
-    v.noise(0, 0.7, 0.28, 'bandpass', 500, 1800, 1.5);
-    v.tone('sine', 200, 330, 0, 0.5, 0.1);
+    [196, 247, 294, 392].forEach((f, i) => v.tone('triangle', f, 0, i * 0.12, 0.14, 0.14));
+    v.noise(0, 0.5, 0.05, 'lowpass', 900, 0);
   },
   token: (v) => {
-    v.tone('sine', 784, 0, 0, 0.1, 0.22);
-    v.tone('sine', 1175, 0, 0.09, 0.2, 0.22);
+    v.tone('square', 523, 0, 0, 0.08, 0.07);
+    v.tone('square', 784, 0, 0.08, 0.14, 0.07);
   },
-  noMove: (v) => v.tone('sine', 330, 230, 0, 0.2, 0.22),
+  noMove: (v) => v.tone('triangle', 247, 0, 0, 0.2, 0.18),
   void: (v) => {
-    v.tone('triangle', 400, 160, 0, 0.35, 0.22);
+    v.tone('triangle', 294, 0, 0, 0.12, 0.18);
+    v.tone('triangle', 196, 0, 0.12, 0.2, 0.18);
   },
   win: (v) => {
-    [523, 659, 784, 1047, 1319].forEach((f, i) => v.tone('triangle', f, 0, i * 0.11, 0.3, 0.2));
+    [392, 494, 587, 784].forEach((f, i) => v.tone('square', f, 0, i * 0.13, 0.2, 0.08));
   },
   turn: (v) => {
-    v.tone('sine', 660, 0, 0, 0.12, 0.2);
-    v.tone('sine', 880, 0, 0.1, 0.18, 0.2);
+    v.tone('square', 523, 0, 0, 0.07, 0.07);
+    v.tone('square', 659, 0, 0.08, 0.1, 0.07);
   },
 };
 
